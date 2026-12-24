@@ -1468,6 +1468,8 @@
         hudStability: document.getElementById('hud-stability'),
         hudScore: document.getElementById('hud-score'),
         hudTimer: document.getElementById('hud-timer'),
+        rheostatPanel: document.getElementById('rheostat-panel'),
+        rheostatControls: document.getElementById('rheostat-controls'),
         menu: document.getElementById('overlay-menu'),
         instructions: document.getElementById('overlay-instructions'),
         soundBtn: document.getElementById('btn-sound'),
@@ -1589,11 +1591,102 @@
     _startLevel(index) {
       this.network.loadLevel(index);
       this.selectedDialIndex = 0;
+      this._buildRheostatPanel();
       this._syncSelectedDial();
       this.stability = 100;
       this.holdTimer = 0;
       this._setState(GAME_STATE.PLAYING);
       this._syncHUD();
+    }
+
+    _buildRheostatPanel() {
+      const container = this.ui.rheostatControls;
+      container.innerHTML = '';
+      this._panelCards = [];
+
+      this.network.targets.forEach((node, idx) => {
+        const card = document.createElement('div');
+        card.className = 'rheostat-card';
+        card.innerHTML = `
+          <div class="rheostat-card-top">
+            <span class="rheostat-name">NODE ${idx + 1}</span>
+            <span class="rheostat-readouts">
+              <span class="rheostat-res">1.0Ω</span>
+              <span class="rheostat-spd">0 u/s</span>
+            </span>
+          </div>
+          <div class="rheostat-slider-row">
+            <button type="button" class="rheostat-step-btn" data-step="-0.5" aria-label="Decrease resistance">−</button>
+            <input type="range" class="rheostat-slider" min="1" max="10" step="0.1" value="${node.dial.getResistance().toFixed(1)}" aria-label="Node ${idx + 1} resistance" />
+            <button type="button" class="rheostat-step-btn" data-step="0.5" aria-label="Increase resistance">+</button>
+          </div>
+          <div class="rheostat-bar-track"><div class="rheostat-bar-fill"></div></div>
+        `;
+
+        const slider = card.querySelector('.rheostat-slider');
+        const resEl = card.querySelector('.rheostat-res');
+        const spdEl = card.querySelector('.rheostat-spd');
+        const fillEl = card.querySelector('.rheostat-bar-fill');
+
+        const flashCard = () => {
+          card.classList.remove('flash');
+          void card.offsetWidth;
+          card.classList.add('flash');
+          clearTimeout(card._flashTimer);
+          card._flashTimer = setTimeout(() => card.classList.remove('flash'), 180);
+        };
+
+        const applyResistanceValue = (nextR) => {
+          const r = clamp(nextR, 1.0, 10.0);
+          node.dial.setting = clamp(1 / r, 0.1, 1.0);
+          this.selectedDialIndex = idx;
+          this._syncSelectedDial();
+          flashCard();
+          this._syncRheostatPanel();
+        };
+
+        card.addEventListener('pointerdown', () => {
+          this.selectedDialIndex = idx;
+          this._syncSelectedDial();
+        });
+
+        slider.addEventListener('input', (e) => {
+          applyResistanceValue(parseFloat(e.target.value));
+        });
+
+        card.querySelectorAll('.rheostat-step-btn').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const step = parseFloat(btn.dataset.step);
+            applyResistanceValue(node.dial.getResistance() + step);
+            this.sound.playChime(step < 0 ? 540 : 410, 0.08, 0.04);
+          });
+        });
+
+        container.appendChild(card);
+        this._panelCards.push({ card, slider, resEl, spdEl, fillEl, node });
+      });
+
+      this._syncRheostatPanel();
+    }
+
+    _syncRheostatPanel() {
+      if (!this._panelCards) return;
+      const baseConveyorSpeed = 46;
+      this._panelCards.forEach((entry, idx) => {
+        const r = entry.node.dial.getResistance();
+        const speed = baseConveyorSpeed / r;
+        const pct = ((r - 1) / 9) * 100;
+
+        entry.card.classList.toggle('selected', idx === this.selectedDialIndex);
+        entry.resEl.textContent = `${r.toFixed(1)}Ω`;
+        entry.spdEl.textContent = `${Math.round(speed)} u/s`;
+        entry.fillEl.style.width = `${clamp(pct, 6, 100)}%`;
+
+        if (document.activeElement !== entry.slider) {
+          entry.slider.value = r.toFixed(1);
+        }
+      });
     }
 
     togglePause() {
@@ -1607,6 +1700,7 @@
     _setState(nextState) {
       this.state = nextState;
       this.ui.hud.classList.toggle('hidden', nextState !== GAME_STATE.PLAYING && nextState !== GAME_STATE.PAUSED);
+      this.ui.rheostatPanel.classList.toggle('hidden', nextState !== GAME_STATE.PLAYING && nextState !== GAME_STATE.PAUSED);
       this.ui.menu.classList.toggle('hidden', nextState !== GAME_STATE.MENU);
       this.ui.instructions.classList.add('hidden');
       this.ui.paused.classList.toggle('hidden', nextState !== GAME_STATE.PAUSED);
@@ -1620,6 +1714,7 @@
       this.ui.hudStability.textContent = `${Math.round(this.stability)}%`;
       this.ui.hudScore.textContent = `${this.score}`;
       this.ui.hudTimer.textContent = `${Math.min(this.holdTimer, targetHold).toFixed(1)}s / ${targetHold.toFixed(1)}s`;
+      this._syncRheostatPanel();
     }
 
     startLoop() {
