@@ -123,10 +123,15 @@
       this.x = x;
       this.y = y;
       this.radius = CONFIG.DIAL_RADIUS;
-      // setting in [0.1, 1.0]: conductance control
+      // setting in [0.1, 1.0]: conductance g = 1 / R
       this.setting = clamp(initialSetting, 0.1, 1.0);
       this.isHovered = false;
       this.isDragging = false;
+      this.isSelected = false;
+    }
+
+    getResistance() {
+      return 1 / this.setting;
     }
 
     adjust(delta) {
@@ -410,7 +415,9 @@
       this.width = width;
       this.height = height;
       this.dir = dir >= 0 ? 1 : -1;
+      this.baseSpeed = speed;
       this.speed = speed;
+      this.resistance = 1.0;
       this.accent = accent;
       this.treadOffset = 0;
       this.rollerAngle = 0;
@@ -423,6 +430,13 @@
         pod.update(0, 0, this);
         return pod;
       });
+    }
+
+    applyResistance(resistance) {
+      const r = clamp(resistance, 1.0, 10.0);
+      this.resistance = r;
+      // Consistent gameplay formula: speed = baseSpeed / resistance
+      this.speed = this.baseSpeed / r;
     }
 
     getActivePods() {
@@ -715,7 +729,25 @@
       this.resize();
     }
 
-    updateEnvironment(dt) {
+    updateEnvironment(dt, network = null) {
+      if (network && network.targets && network.targets.length > 0) {
+        // Connect each conveyor belt to its nearest rheostat dial and apply resistance formula
+        for (const belt of this.conveyors) {
+          const bx = belt.dir > 0 ? belt.x + belt.width - 14 : belt.x + 14;
+          const by = belt.y + belt.height * 0.5;
+          let nearestDial = network.targets[0].dial;
+          let bestDist = distSq(bx, by, nearestDial.x, nearestDial.y);
+          for (let i = 1; i < network.targets.length; i++) {
+            const d = network.targets[i].dial;
+            const dist = distSq(bx, by, d.x, d.y);
+            if (dist < bestDist) {
+              bestDist = dist;
+              nearestDial = d;
+            }
+          }
+          belt.applyResistance(nearestDial.getResistance());
+        }
+      }
       for (const belt of this.conveyors) {
         belt.update(dt);
       }
@@ -1385,12 +1417,26 @@
         ctx.arc(dial.x, dial.y, dial.radius - 7, startAngle, valAngle);
         ctx.stroke();
 
-        // Knob percentage label
+        // Knob conductance % label and resistance (Ω) readout
         ctx.fillStyle = CONFIG.COLORS.text;
         ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(`${Math.round(dial.setting * 100)}`, dial.x, dial.y + 1);
+
+        ctx.fillStyle = dial.isSelected || dial.isHovered || dial.isDragging ? '#fde68a' : CONFIG.COLORS.textMuted;
+        ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
+        ctx.fillText(`${dial.getResistance().toFixed(1)}Ω`, dial.x, dial.y + dial.radius + 11);
+
+        if (dial.isSelected) {
+          ctx.strokeStyle = '#fde68a';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.arc(dial.x, dial.y, dial.radius + 6, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
         ctx.restore();
       }
     }
@@ -1408,6 +1454,7 @@
       this.state = GAME_STATE.MENU;
 
       this.levelIndex = 0;
+      this.selectedDialIndex = 0;
       this.stability = 100;
       this.holdTimer = 0;
       this.score = 0;
@@ -1509,11 +1556,40 @@
         this.levelIndex = 0;
         this.score = 0;
         this._startLevel(0);
+      } else if (this.state === GAME_STATE.PLAYING) {
+        const count = this.network.targets.length;
+        if (!count) return;
+        if (k === 'tab') {
+          this.selectedDialIndex = (this.selectedDialIndex + 1) % count;
+          this._syncSelectedDial();
+        } else if (k >= '1' && k <= '9') {
+          const idx = parseInt(k, 10) - 1;
+          if (idx < count) {
+            this.selectedDialIndex = idx;
+            this._syncSelectedDial();
+          }
+        } else if (k === 'arrowup' || k === 'arrowright' || k === 'w' || k === 'd') {
+          // Lower resistance -> higher flow & faster conveyor speed
+          this.network.targets[this.selectedDialIndex].dial.adjust(0.06);
+          this.sound.playChime(523.25 + this.selectedDialIndex * 40, 0.08, 0.04);
+        } else if (k === 'arrowdown' || k === 'arrowleft' || k === 's' || k === 'a') {
+          // Raise resistance -> lower flow & slower conveyor speed
+          this.network.targets[this.selectedDialIndex].dial.adjust(-0.06);
+          this.sound.playChime(392 + this.selectedDialIndex * 30, 0.08, 0.04);
+        }
       }
+    }
+
+    _syncSelectedDial() {
+      this.network.targets.forEach((node, i) => {
+        node.dial.isSelected = i === this.selectedDialIndex;
+      });
     }
 
     _startLevel(index) {
       this.network.loadLevel(index);
+      this.selectedDialIndex = 0;
+      this._syncSelectedDial();
       this.stability = 100;
       this.holdTimer = 0;
       this._setState(GAME_STATE.PLAYING);
@@ -1565,7 +1641,7 @@
       if (this.state === GAME_STATE.PAUSED) return;
 
       this.totalTime += dt;
-      this.renderer.updateEnvironment(dt);
+      this.renderer.updateEnvironment(dt, this.network);
       this.network.update(dt);
 
       if (this.state !== GAME_STATE.PLAYING) return;
