@@ -922,6 +922,9 @@
         if (network.levelDef.name === 'First Tendrils' && this._tutorialState) {
           this._drawTutorialHint(ctx, this._tutorialState);
         }
+        if (this._objectives && this._objectives.length) {
+          this._drawObjectivesCard(ctx, this._objectives);
+        }
       }
 
       ctx.restore();
@@ -1444,6 +1447,59 @@
       }
     }
 
+    _drawObjectivesCard(ctx, objectives) {
+      const x = 18;
+      const y = 62;
+      const w = 228;
+      const rowH = 30;
+      const h = 24 + objectives.length * rowH;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(7, 15, 19, 0.78)';
+      ctx.strokeStyle = 'rgba(94, 234, 212, 0.25)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fde68a';
+      ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('OBJECTIVES', x + 12, y + 13);
+
+      objectives.forEach((obj, i) => {
+        const ry = y + 26 + i * rowH;
+        const pct = Math.max(0, Math.min(1, obj.current / obj.target));
+        const flash = obj.flashTimer > 0 ? obj.flashTimer : 0;
+
+        // Label
+        ctx.fillStyle = obj.done ? '#3ef0c8' : '#e6f4f1';
+        ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(`${obj.done ? '✓' : '○'} ${obj.label}`, x + 12, ry + 6);
+
+        // Reward / progress text
+        ctx.fillStyle = obj.done ? '#3ef0c8' : '#8fb1aa';
+        ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(obj.done ? `+${obj.reward}` : obj.display, x + w - 12, ry + 6);
+
+        // Mini progress bar
+        ctx.fillStyle = 'rgba(255,255,255,0.1)';
+        ctx.beginPath();
+        ctx.roundRect(x + 12, ry + 15, w - 24, 4, 2);
+        ctx.fill();
+
+        ctx.fillStyle = obj.done ? '#3ef0c8' : flash > 0 ? '#fde68a' : '#2dd4bf';
+        ctx.beginPath();
+        ctx.roundRect(x + 12, ry + 15, (w - 24) * pct, 4, 2);
+        ctx.fill();
+      });
+      ctx.restore();
+    }
+
     _drawTutorialHint(ctx, tut) {
       const cx = CONFIG.LOGICAL_WIDTH * 0.5;
       const y = 104;
@@ -1935,8 +1991,48 @@
           this.tutorial.completed = true;
           this.tutorialCompleted = true;
         }
+        if (this.objectives) {
+          const syncObj = this.objectives.find((o) => o.id === 'sync');
+          if (syncObj && !syncObj.done) {
+            syncObj.current = Math.min(syncObj.target, syncObj.current + 1);
+            syncObj.display = `${Math.floor(syncObj.current)}/${syncObj.target}`;
+            syncObj.flashTimer = 0.5;
+            if (syncObj.current >= syncObj.target) {
+              this._completeObjective(syncObj);
+            }
+          }
+        }
       }
       return res;
+    }
+
+    _completeObjective(obj) {
+      if (obj.done) return;
+      obj.done = true;
+      obj.flashTimer = 0.8;
+      this.score += obj.reward;
+      this.sound.playChime(880, 0.16, 0.07);
+    }
+
+    _updateObjectives(dt) {
+      if (!this.objectives) return;
+      const balanced = this.network.targets.filter((n) => n.status === 'ok').length;
+      const targetHold = this.network.levelDef.holdDuration || CONFIG.HOLD_TARGET_SECONDS;
+
+      for (const obj of this.objectives) {
+        if (obj.flashTimer > 0) obj.flashTimer = Math.max(0, obj.flashTimer - dt);
+        if (obj.done) continue;
+
+        if (obj.id === 'tune') {
+          obj.current = balanced;
+          obj.display = `${balanced}/${obj.target}`;
+          if (balanced >= obj.target) this._completeObjective(obj);
+        } else if (obj.id === 'transport') {
+          obj.current = Math.min(targetHold, this.holdTimer);
+          obj.display = `${obj.current.toFixed(1)}s`;
+          if (obj.current >= obj.target) this._completeObjective(obj);
+        }
+      }
     }
 
     _updateTutorial() {
@@ -1983,6 +2079,18 @@
           }
         : null;
       this.renderer._tutorialState = this.tutorial;
+      const holdTarget = this.network.levelDef.holdDuration || CONFIG.HOLD_TARGET_SECONDS;
+      this.objectives = index === 0
+        ? [
+            { id: 'tune', label: 'Balance Nodes', current: 0, target: 2, display: '0/2', reward: 100, done: false, flashTimer: 0 },
+            { id: 'sync', label: 'Rhythm Sync', current: 0, target: 2, display: '0/2', reward: 150, done: false, flashTimer: 0 },
+            { id: 'transport', label: 'Safe Transport', current: 0, target: holdTarget, display: '0.0s', reward: 200, done: false, flashTimer: 0 },
+          ]
+        : [
+            { id: 'tune', label: 'Balance Nodes', current: 0, target: this.network.targets.length, display: `0/${this.network.targets.length}`, reward: 150, done: false, flashTimer: 0 },
+            { id: 'transport', label: 'Safe Transport', current: 0, target: holdTarget, display: '0.0s', reward: 250, done: false, flashTimer: 0 },
+          ];
+      this.renderer._objectives = this.objectives;
       this.selectedDialIndex = 0;
       this._buildRheostatPanel();
       this._syncSelectedDial();
@@ -2167,6 +2275,7 @@
 
       this._checkPodBarrierCollisions();
       this._updateTutorial();
+      this._updateObjectives(dt);
       this.input.updateDialInteractions(this.network);
 
       if (this.network.allBalanced()) {
