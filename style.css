@@ -116,6 +116,50 @@ body {
   color: #fde68a;
 }
 
+.collision-pill .hud-value {
+  color: #fb7185;
+}
+
+.phase-pill {
+  gap: 6px;
+}
+
+.phase-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fb7185;
+  box-shadow: 0 0 8px currentColor;
+  flex-shrink: 0;
+}
+
+.hud-mini-bar {
+  width: 44px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  align-self: center;
+}
+
+.hud-mini-fill {
+  display: block;
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3ef0c8, #fde68a);
+  transition: width 0.08s linear;
+}
+
+.hud-pill {
+  padding: 5px 10px;
+  gap: 6px;
+}
+
+.hud-value {
+  font-size: 0.86rem;
+}
+
 .hud-btn {
   padding: 7px 14px;
   border-radius: 999px;

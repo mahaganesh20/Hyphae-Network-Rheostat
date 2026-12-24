@@ -15,22 +15,36 @@
       <header id="hud" class="hud hidden" aria-live="polite">
         <div class="hud-group">
           <div class="hud-pill">
-            <span class="hud-label">LEVEL</span>
+            <span class="hud-label">LVL</span>
             <span id="hud-level" class="hud-value">1</span>
-          </div>
-          <div class="hud-pill">
-            <span class="hud-label">STABILITY</span>
-            <span id="hud-stability" class="hud-value">100%</span>
           </div>
           <div class="hud-pill">
             <span class="hud-label">SCORE</span>
             <span id="hud-score" class="hud-value">0</span>
           </div>
+          <div class="hud-pill">
+            <span class="hud-label">STAB</span>
+            <span id="hud-stability" class="hud-value">100%</span>
+          </div>
+          <div class="hud-pill collision-pill">
+            <span class="hud-label">HITS</span>
+            <span id="hud-collisions" class="hud-value">0</span>
+          </div>
         </div>
         <div class="hud-group">
+          <div class="hud-pill phase-pill">
+            <span id="hud-phase-dot" class="phase-dot" aria-hidden="true"></span>
+            <span class="hud-label">PHASE</span>
+            <span id="hud-phase" class="hud-value">RED</span>
+          </div>
+          <div class="hud-pill">
+            <span class="hud-label">RES/SPD</span>
+            <span id="hud-res-spd" class="hud-value">1.0Ω · 46</span>
+          </div>
           <div class="hud-pill timer-pill">
-            <span class="hud-label">HOLD</span>
+            <span class="hud-label">OBJ</span>
             <span id="hud-timer" class="hud-value">0.0s</span>
+            <span class="hud-mini-bar"><span id="hud-obj-fill" class="hud-mini-fill"></span></span>
           </div>
           <button id="btn-pause" class="hud-btn" type="button" title="Pause (P)">Pause</button>
         </div>

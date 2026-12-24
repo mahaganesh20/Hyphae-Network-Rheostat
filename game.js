@@ -1746,6 +1746,7 @@
       this.levelIndex = 0;
       this.selectedDialIndex = 0;
       this.stability = 100;
+      this.collisions = 0;
       this.holdTimer = 0;
       this.score = 0;
       this.totalTime = 0;
@@ -1757,7 +1758,12 @@
         hudLevel: document.getElementById('hud-level'),
         hudStability: document.getElementById('hud-stability'),
         hudScore: document.getElementById('hud-score'),
+        hudCollisions: document.getElementById('hud-collisions'),
+        hudPhaseDot: document.getElementById('hud-phase-dot'),
+        hudPhase: document.getElementById('hud-phase'),
+        hudResSpd: document.getElementById('hud-res-spd'),
         hudTimer: document.getElementById('hud-timer'),
+        hudObjFill: document.getElementById('hud-obj-fill'),
         rheostatPanel: document.getElementById('rheostat-panel'),
         rheostatControls: document.getElementById('rheostat-controls'),
         menu: document.getElementById('overlay-menu'),
@@ -1896,6 +1902,7 @@
       this._buildRheostatPanel();
       this._syncSelectedDial();
       this.stability = 100;
+      this.collisions = 0;
       this.holdTimer = 0;
       this._setState(GAME_STATE.PLAYING);
       this._syncHUD();
@@ -2013,10 +2020,33 @@
 
     _syncHUD() {
       const targetHold = this.network.levelDef.holdDuration || CONFIG.HOLD_TARGET_SECONDS;
+      const clampedHold = Math.min(this.holdTimer, targetHold);
+      const pct = targetHold > 0 ? (clampedHold / targetHold) * 100 : 0;
+      const phase = this.rhythm.getCurrentPhase();
+
+      // Average resistance across network dials & average conveyor speed
+      const dials = this.network.targets;
+      const avgRes = dials.length
+        ? dials.reduce((sum, n) => sum + n.dial.getResistance(), 0) / dials.length
+        : 1.0;
+      const avgSpd = this.renderer.conveyors.length
+        ? this.renderer.conveyors.reduce((sum, b) => sum + (b.jammed ? 0 : b.speed), 0) /
+          this.renderer.conveyors.length
+        : 0;
+
       this.ui.hudLevel.textContent = `${this.levelIndex + 1}`;
-      this.ui.hudStability.textContent = `${Math.round(this.stability)}%`;
       this.ui.hudScore.textContent = `${this.score}`;
-      this.ui.hudTimer.textContent = `${Math.min(this.holdTimer, targetHold).toFixed(1)}s / ${targetHold.toFixed(1)}s`;
+      this.ui.hudStability.textContent = `${Math.round(this.stability)}%`;
+      this.ui.hudStability.style.color =
+        this.stability < 35 ? '#fb7185' : this.stability < 65 ? '#fde68a' : '#3ef0c8';
+      this.ui.hudCollisions.textContent = `${this.collisions}`;
+      this.ui.hudPhaseDot.style.background = phase.color;
+      this.ui.hudPhaseDot.style.color = phase.color;
+      this.ui.hudPhase.textContent = phase.key.toUpperCase();
+      this.ui.hudPhase.style.color = phase.color;
+      this.ui.hudResSpd.textContent = `${avgRes.toFixed(1)}Ω · ${Math.round(avgSpd)}`;
+      this.ui.hudTimer.textContent = `${clampedHold.toFixed(1)}s`;
+      this.ui.hudObjFill.style.width = `${pct}%`;
       this._syncRheostatPanel();
     }
 
@@ -2103,6 +2133,7 @@
           pod.lastCollisionKey = cycleKey;
           belt.jam(1.6);
           this.renderer.spawnCollisionEffect(pod.x, pod.y, phase.color);
+          this.collisions += 1;
           this.stability = Math.max(0, this.stability - 8);
           this.rhythm.combo = 0;
           this.sound.playChime(196, 0.22, 0.08);
