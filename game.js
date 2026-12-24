@@ -810,15 +810,28 @@
         { x: 1072, y: 708, stemH: 96, capR: 40, hue: '#3ef0c8', phase: 2.1 },
         { x: 992, y: 712, stemH: 62, capR: 26, hue: '#fde68a', phase: 3.4 },
       ];
-      this.conveyors = [
-        new ConveyorBelt({ x: 140, y: 72, width: 280, dir: 1, speed: 46, podCount: 4, accent: '#3ef0c8' }),
-        new ConveyorBelt({ x: 860, y: 72, width: 280, dir: -1, speed: 34, podCount: 4, accent: '#c4b5fd' }),
-        new ConveyorBelt({ x: 175, y: 628, width: 290, dir: 1, speed: 52, podCount: 5, accent: '#3ef0c8' }),
-        new ConveyorBelt({ x: 505, y: 668, width: 270, dir: 1, speed: 28, podCount: 3, accent: '#fde68a' }),
-        new ConveyorBelt({ x: 815, y: 628, width: 290, dir: -1, speed: 60, podCount: 5, accent: '#a78bfa' }),
-      ];
+      this.conveyors = [];
+      this.configureConveyorsForLevel(0);
       this.collisionEffects = [];
       this.resize();
+    }
+
+    configureConveyorsForLevel(levelIndex) {
+      if (levelIndex === 0) {
+        // Level 1: calm tutorial room with only 2 slow-moving conveyor belts
+        this.conveyors = [
+          new ConveyorBelt({ x: 185, y: 632, width: 320, dir: 1, speed: 30, podCount: 3, accent: '#3ef0c8' }),
+          new ConveyorBelt({ x: 775, y: 632, width: 320, dir: -1, speed: 30, podCount: 3, accent: '#c4b5fd' }),
+        ];
+      } else {
+        this.conveyors = [
+          new ConveyorBelt({ x: 140, y: 72, width: 280, dir: 1, speed: 46, podCount: 4, accent: '#3ef0c8' }),
+          new ConveyorBelt({ x: 860, y: 72, width: 280, dir: -1, speed: 34, podCount: 4, accent: '#c4b5fd' }),
+          new ConveyorBelt({ x: 175, y: 628, width: 290, dir: 1, speed: 52, podCount: 5, accent: '#3ef0c8' }),
+          new ConveyorBelt({ x: 505, y: 668, width: 270, dir: 1, speed: 28, podCount: 3, accent: '#fde68a' }),
+          new ConveyorBelt({ x: 815, y: 628, width: 290, dir: -1, speed: 60, podCount: 5, accent: '#a78bfa' }),
+        ];
+      }
     }
 
     spawnCollisionEffect(x, y, color = '#fb7185') {
@@ -906,6 +919,9 @@
         this._drawTargetsAndDials(ctx, network);
         this._drawCollisionEffects(ctx);
         if (rhythm) this._drawRhythmBar(ctx, rhythm);
+        if (network.levelDef.name === 'First Tendrils') {
+          this._drawTutorialHint(ctx);
+        }
       }
 
       ctx.restore();
@@ -1428,6 +1444,30 @@
       }
     }
 
+    _drawTutorialHint(ctx) {
+      const cx = CONFIG.LOGICAL_WIDTH * 0.5;
+      const y = 104;
+      ctx.save();
+      ctx.fillStyle = 'rgba(7, 15, 19, 0.72)';
+      ctx.strokeStyle = 'rgba(94, 234, 212, 0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(cx - 275, y - 13, 550, 26, 13);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#cbe2dc';
+      ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(
+        'TUTORIAL: Lower Ω speeds up flow & conveyor belts · Balance both nodes to clear!',
+        cx,
+        y + 0.5
+      );
+      ctx.restore();
+    }
+
     _drawCollisionEffects(ctx) {
       for (const fx of this.collisionEffects) {
         const p = fx.age / fx.duration;
@@ -1898,6 +1938,7 @@
 
     _startLevel(index) {
       this.network.loadLevel(index);
+      this.renderer.configureConveyorsForLevel(index);
       this.selectedDialIndex = 0;
       this._buildRheostatPanel();
       this._syncSelectedDial();
