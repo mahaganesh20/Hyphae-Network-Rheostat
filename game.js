@@ -14,6 +14,7 @@
     MAX_DT: 0.05,
     DIAL_RADIUS: 24,
     HOLD_TARGET_SECONDS: 6.0,
+    MAX_COLLISIONS: 6,
     STABILITY_DRAIN_PER_BAD_NODE: 6.5,
     STABILITY_RECOVERY_PER_SEC: 5.5,
     COLORS: {
@@ -2133,7 +2134,12 @@
         statGrade: document.getElementById('stat-grade'),
         btnNextLevel: document.getElementById('btn-next-level'),
         gameOver: document.getElementById('overlay-gameover'),
+        gameOverTitle: document.getElementById('gameover-title'),
         gameOverSummary: document.getElementById('gameover-summary'),
+        overScore: document.getElementById('over-score'),
+        overDeliveries: document.getElementById('over-deliveries'),
+        overCollisions: document.getElementById('over-collisions'),
+        overAccuracy: document.getElementById('over-accuracy'),
       };
 
       this.input = new InputManager(
@@ -2508,7 +2514,7 @@
       this.ui.hudStability.textContent = `${Math.round(this.stability)}%`;
       this.ui.hudStability.style.color =
         this.stability < 35 ? '#fb7185' : this.stability < 65 ? '#fde68a' : '#3ef0c8';
-      this.ui.hudCollisions.textContent = `${this.collisions}`;
+      this.ui.hudCollisions.textContent = `${this.collisions}/${CONFIG.MAX_COLLISIONS}`;
       this.ui.hudPhaseDot.style.background = phase.color;
       this.ui.hudPhaseDot.style.color = phase.color;
       this.ui.hudPhase.textContent = phase.key.toUpperCase();
@@ -2593,13 +2599,30 @@
         const badCount = this.network.countOutOfRange();
         this.stability = Math.max(0, this.stability - badCount * CONFIG.STABILITY_DRAIN_PER_BAD_NODE * dt);
 
-        if (this.stability <= 0) {
-          this.ui.gameOverSummary.textContent = `Final Score: ${this.score} · Reached Level ${this.levelIndex + 1}`;
-          this._setState(GAME_STATE.GAME_OVER);
-        }
+      if (this.stability <= 0 || this.collisions >= CONFIG.MAX_COLLISIONS) {
+        const reason =
+          this.collisions >= CONFIG.MAX_COLLISIONS
+            ? `Collision limit reached (${this.collisions}/${CONFIG.MAX_COLLISIONS}).`
+            : 'Network stability depleted.';
+        this._triggerGameOver(reason);
+      }
       }
 
       this._syncHUD();
+    }
+
+    _triggerGameOver(reason) {
+      if (this.state === GAME_STATE.GAME_OVER) return;
+      const acc = this.rhythmAttempts > 0
+        ? Math.round((this.rhythmHits / this.rhythmAttempts) * 100)
+        : 0;
+      this.ui.gameOverTitle.textContent = `Level ${this.levelIndex + 1} Failed`;
+      this.ui.gameOverSummary.textContent = reason;
+      this.ui.overScore.textContent = `${this.score}`;
+      this.ui.overDeliveries.textContent = `${this.deliveries}`;
+      this.ui.overCollisions.textContent = `${this.collisions}/${CONFIG.MAX_COLLISIONS}`;
+      this.ui.overAccuracy.textContent = `${acc}%`;
+      this._setState(GAME_STATE.GAME_OVER);
     }
 
     _isPodIncompatible(podType, phaseKey) {

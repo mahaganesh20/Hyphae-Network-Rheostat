@@ -153,10 +153,28 @@
 
       <!-- Game Over Overlay -->
       <section id="overlay-gameover" class="overlay hidden">
-        <div class="panel compact">
+        <div class="panel compact complete-panel">
           <p class="eyebrow danger">NETWORK COLLAPSED</p>
-          <h2 class="overlay-title">Stability Lost</h2>
-          <p id="gameover-summary" class="subtitle">Final Score: 0</p>
+          <h2 id="gameover-title" class="overlay-title">Stability Lost</h2>
+          <p id="gameover-summary" class="subtitle">Collision limit reached.</p>
+          <div class="stats-grid" aria-label="Failure statistics">
+            <div class="stat-box">
+              <span class="stat-label">SCORE</span>
+              <span id="over-score" class="stat-value">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">DELIVERIES</span>
+              <span id="over-deliveries" class="stat-value">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">COLLISIONS</span>
+              <span id="over-collisions" class="stat-value danger">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">RHYTHM ACC</span>
+              <span id="over-accuracy" class="stat-value">0%</span>
+            </div>
+          </div>
           <div class="button-row">
             <button id="btn-retry" class="primary-btn" type="button">Retry Level</button>
             <button id="btn-menu-over" class="secondary-btn" type="button">Main Menu</button>
