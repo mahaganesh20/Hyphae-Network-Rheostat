@@ -1070,6 +1070,43 @@
       drawSpire(64, h, 470, 92, 1);
       drawSpire(w - 58, h, 500, 98, -1);
 
+      // Level 2+ deeper fungal grove structures: swaying spore lanterns & secondary arches
+      if (!isMenu && this.conveyors.length >= 4) {
+        const lanterns = [
+          { x: 360, len: 105, hue: '#3ef0c8', phase: 0.4 },
+          { x: 640, len: 86, hue: '#fde68a', phase: 1.8 },
+          { x: 920, len: 112, hue: '#c4b5fd', phase: 3.1 },
+        ];
+        ctx.save();
+        for (const lt of lanterns) {
+          const sway = Math.sin(time * 0.9 + lt.phase) * 10;
+          const bx = lt.x + sway;
+          const by = lt.len;
+          ctx.strokeStyle = 'rgba(94, 234, 212, 0.22)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(lt.x, 0);
+          ctx.quadraticCurveTo(lt.x + sway * 0.4, by * 0.5, bx, by);
+          ctx.stroke();
+
+          const halo = ctx.createRadialGradient(bx, by, 2, bx, by, 30);
+          halo.addColorStop(0, lt.hue);
+          halo.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.globalAlpha = 0.22 + beat * 0.14;
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(bx, by, 30, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.globalAlpha = 0.85;
+          ctx.fillStyle = lt.hue;
+          ctx.beginPath();
+          ctx.arc(bx, by, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
       // Glowing underground roots arching from the ceiling
       const roots = [
         [150, 0, 195, 110, 130, 200, 205, 290],
