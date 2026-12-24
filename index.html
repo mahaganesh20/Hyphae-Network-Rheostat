@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hyphae Network Rheostat</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <div id="canvas-wrapper">
+      <canvas id="gameCanvas" aria-label="Hyphae Network Rheostat game canvas"></canvas>
+
+      <!-- Active Gameplay HUD -->
+      <header id="hud" class="hud hidden" aria-live="polite">
+        <div class="hud-group">
+          <div class="hud-pill">
+            <span class="hud-label">LEVEL</span>
+            <span id="hud-level" class="hud-value">1</span>
+          </div>
+          <div class="hud-pill">
+            <span class="hud-label">STABILITY</span>
+            <span id="hud-stability" class="hud-value">100%</span>
+          </div>
+          <div class="hud-pill">
+            <span class="hud-label">SCORE</span>
+            <span id="hud-score" class="hud-value">0</span>
+          </div>
+        </div>
+        <div class="hud-group">
+          <div class="hud-pill timer-pill">
+            <span class="hud-label">HOLD</span>
+            <span id="hud-timer" class="hud-value">0.0s</span>
+          </div>
+          <button id="btn-pause" class="hud-btn" type="button" title="Pause (P)">Pause</button>
+        </div>
+      </header>
+
+      <!-- Menu Overlay -->
+      <section id="overlay-menu" class="overlay">
+        <div class="panel">
+          <p class="eyebrow">BIOLUMINESCENT FLOW PUZZLE</p>
+          <h1 class="title">Hyphae Network<br /><span>Rheostat</span></h1>
+          <p class="subtitle">
+            Tune the living resistance dials along each mycelial filament so every
+            node stays within its target nutrient flow band.
+          </p>
+          <div class="controls-hint">
+            <span><strong>Click &amp; Drag</strong> or <strong>Scroll</strong> on a dial to tune flow</span>
+            <span><strong>P / Esc</strong> Pause &middot; <strong>R</strong> Restart</span>
+          </div>
+          <button id="btn-start" class="primary-btn" type="button">Begin Cultivation</button>
+        </div>
+      </section>
+
+      <!-- Pause Overlay -->
+      <section id="overlay-paused" class="overlay hidden">
+        <div class="panel compact">
+          <h2 class="overlay-title">Paused</h2>
+          <p class="subtitle">The mycelial network rests in dormancy.</p>
+          <div class="button-row">
+            <button id="btn-resume" class="primary-btn" type="button">Resume</button>
+            <button id="btn-restart-pause" class="secondary-btn" type="button">Restart Level</button>
+            <button id="btn-menu-pause" class="secondary-btn" type="button">Main Menu</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Level Complete Overlay -->
+      <section id="overlay-level-complete" class="overlay hidden">
+        <div class="panel compact">
+          <p class="eyebrow">EQUILIBRIUM ACHIEVED</p>
+          <h2 class="overlay-title">Network Balanced</h2>
+          <p id="level-complete-summary" class="subtitle">All nodes stabilized.</p>
+          <div class="button-row">
+            <button id="btn-next-level" class="primary-btn" type="button">Next Network</button>
+            <button id="btn-menu-complete" class="secondary-btn" type="button">Main Menu</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Game Over Overlay -->
+      <section id="overlay-gameover" class="overlay hidden">
+        <div class="panel compact">
+          <p class="eyebrow danger">NETWORK COLLAPSED</p>
+          <h2 class="overlay-title">Stability Lost</h2>
+          <p id="gameover-summary" class="subtitle">Final Score: 0</p>
+          <div class="button-row">
+            <button id="btn-retry" class="primary-btn" type="button">Retry Level</button>
+            <button id="btn-menu-over" class="secondary-btn" type="button">Main Menu</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
