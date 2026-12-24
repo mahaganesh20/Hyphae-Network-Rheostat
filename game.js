@@ -228,10 +228,183 @@
   }
 
   // ---------------------------------------------------------------------------
+  // 3.4 Energy Pod Sprite System (Distinct Designs + Collision/Objective Ready)
+  // ---------------------------------------------------------------------------
+  const POD_TYPES = Object.freeze({
+    spore: { label: 'Spore', color: '#3ef0c8', core: '#ccfbf1', energyValue: 10, radius: 7.5 },
+    amber: { label: 'Amber', color: '#fde68a', core: '#fffbeb', energyValue: 15, radius: 8.0 },
+    prism: { label: 'Prism', color: '#c4b5fd', core: '#f5f3ff', energyValue: 20, radius: 8.5 },
+    bloom: { label: 'Bloom', color: '#fb7185', core: '#fff1f2', energyValue: 25, radius: 8.0 },
+  });
+  const POD_TYPE_KEYS = Object.keys(POD_TYPES);
+
+  let nextPodId = 1;
+
+  class EnergyPod {
+    constructor(typeKey, u = 0, phase = 0) {
+      this.id = nextPodId++;
+      this.type = POD_TYPES[typeKey] ? typeKey : 'spore';
+      const spec = POD_TYPES[this.type];
+      this.color = spec.color;
+      this.core = spec.core;
+      this.energyValue = spec.energyValue;
+      this.radius = spec.radius;
+
+      // Normalized progress along conveyor [0, 1] and tracked world coordinates
+      this.u = clamp(u, 0, 1);
+      this.x = 0;
+      this.y = 0;
+      this.vx = 0;
+      this.vy = 0;
+      this.pulsePhase = phase;
+      this.rot = Math.random() * Math.PI * 2;
+
+      // State flags for future collision detection & level objectives
+      this.active = true;
+      this.collected = false;
+    }
+
+    update(dt, du, belt) {
+      if (!this.active) return;
+      const prevX = this.x;
+      const prevY = this.y;
+
+      this.u += du;
+      if (this.u > 1) this.u -= 1;
+      if (this.u < 0) this.u += 1;
+
+      this.pulsePhase += dt * 4.2;
+      this.rot += dt * (belt.dir * 1.4);
+
+      const minX = belt.x + 16;
+      const maxX = belt.x + belt.width - 16;
+      const bob = Math.sin(this.pulsePhase) * 1.6;
+      this.x = minX + clamp(this.u, 0, 1) * (maxX - minX);
+      this.y = belt.y - 7 + bob;
+
+      if (dt > 0) {
+        this.vx = (this.x - prevX) / dt;
+        this.vy = (this.y - prevY) / dt;
+      }
+    }
+
+    getBounds() {
+      return { x: this.x, y: this.y, radius: this.radius, type: this.type, id: this.id };
+    }
+
+    intersectsPoint(px, py) {
+      return this.active && distSq(px, py, this.x, this.y) <= this.radius * this.radius;
+    }
+
+    intersectsCircle(cx, cy, cr) {
+      if (!this.active) return false;
+      const r = this.radius + cr;
+      return distSq(cx, cy, this.x, this.y) <= r * r;
+    }
+
+    draw(ctx) {
+      if (!this.active) return;
+      const { x, y, radius, color, core, type } = this;
+      const glow = 0.65 + 0.35 * Math.sin(this.pulsePhase * 1.3);
+
+      ctx.save();
+      // Soft bioluminescent halo
+      const halo = ctx.createRadialGradient(x, y, 1, x, y, radius * 2.6);
+      halo.addColorStop(0, color);
+      halo.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = 0.24 + glow * 0.22;
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(x, y, radius * 2.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = 0.96;
+      ctx.translate(x, y);
+
+      if (type === 'spore') {
+        // Orb with glowing nucleus and twin orbiting spore specks
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = core;
+        ctx.beginPath();
+        ctx.arc(-1.5, -1.5, radius * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+
+        const ox = Math.cos(this.rot) * (radius + 2.5);
+        const oy = Math.sin(this.rot) * (radius + 2.5);
+        ctx.fillStyle = core;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (type === 'amber') {
+        // Hexagonal amber crystal pod
+        ctx.rotate(this.rot * 0.25);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = (Math.PI / 3) * i - Math.PI / 6;
+          const px = Math.cos(a) * radius;
+          const py = Math.sin(a) * radius;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = core;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 0.38, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (type === 'prism') {
+        // Diamond prism pod with crisp inner facet
+        ctx.rotate(Math.sin(this.pulsePhase * 0.6) * 0.18);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(0, -radius * 1.15);
+        ctx.lineTo(radius * 0.85, 0);
+        ctx.lineTo(0, radius * 1.15);
+        ctx.lineTo(-radius * 0.85, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = core;
+        ctx.beginPath();
+        ctx.moveTo(0, -radius * 0.52);
+        ctx.lineTo(radius * 0.36, 0);
+        ctx.lineTo(0, radius * 0.52);
+        ctx.lineTo(-radius * 0.36, 0);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // Bloom: 4-petal coral lotus bud
+        ctx.rotate(this.rot * 0.4);
+        ctx.fillStyle = color;
+        for (let i = 0; i < 4; i++) {
+          ctx.save();
+          ctx.rotate((Math.PI / 2) * i);
+          ctx.beginPath();
+          ctx.ellipse(0, -radius * 0.48, radius * 0.38, radius * 0.62, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.fillStyle = core;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 0.36, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // 3.5 Conveyor Belt System (Energy Pod Transport)
   // ---------------------------------------------------------------------------
   class ConveyorBelt {
-    constructor({ x, y, width, height = 16, dir = 1, speed = 40, podCount = 4, accent = '#3ef0c8' }) {
+    constructor({ x, y, width, height = 16, dir = 1, speed = 40, podCount = 4, accent = '#3ef0c8', podTypes = null }) {
       this.x = x;
       this.y = y;
       this.width = width;
@@ -243,12 +416,17 @@
       this.rollerAngle = 0;
 
       const count = Math.max(2, podCount);
-      this.pods = Array.from({ length: count }, (_, i) => ({
-        u: i / count,
-        pulsePhase: i * 1.3 + Math.random() * 0.8,
-        hue: i % 2 === 0 ? accent : '#fde68a',
-        radius: 4.5 + (i % 2) * 1.0,
-      }));
+      const types = podTypes && podTypes.length ? podTypes : POD_TYPE_KEYS;
+      this.pods = Array.from({ length: count }, (_, i) => {
+        const typeKey = types[i % types.length];
+        const pod = new EnergyPod(typeKey, i / count, i * 1.3 + Math.random() * 0.8);
+        pod.update(0, 0, this);
+        return pod;
+      });
+    }
+
+    getActivePods() {
+      return this.pods.filter((p) => p.active);
     }
 
     update(dt) {
@@ -264,10 +442,7 @@
       const du = (move / pathLen) * this.dir;
 
       for (const pod of this.pods) {
-        pod.u += du;
-        if (pod.u > 1) pod.u -= 1;
-        if (pod.u < 0) pod.u += 1;
-        pod.pulsePhase += dt * 4.0;
+        pod.update(dt, du, this);
       }
     }
 
@@ -338,37 +513,9 @@
       ctx.stroke();
       ctx.globalAlpha = 1;
 
-      // Glowing fungal energy pods constrained strictly within [x + 16, x + width - 16]
-      const minX = x + 16;
-      const maxX = x + width - 16;
+      // Draw colorful EnergyPod sprites riding strictly inside belt bounds
       for (const pod of this.pods) {
-        const px = minX + clamp(pod.u, 0, 1) * (maxX - minX);
-        const bob = Math.sin(pod.pulsePhase) * 1.4;
-        const py = y - 5 + bob;
-        const glow = 0.65 + 0.35 * Math.sin(pod.pulsePhase * 1.2);
-
-        // Soft halo
-        const halo = ctx.createRadialGradient(px, py, 1, px, py, pod.radius * 2.8);
-        halo.addColorStop(0, pod.hue);
-        halo.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.globalAlpha = 0.25 + glow * 0.25;
-        ctx.fillStyle = halo;
-        ctx.beginPath();
-        ctx.arc(px, py, pod.radius * 2.8, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Pod body
-        ctx.globalAlpha = 0.95;
-        ctx.fillStyle = pod.hue;
-        ctx.beginPath();
-        ctx.arc(px, py, pod.radius, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Specular highlight
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-        ctx.beginPath();
-        ctx.arc(px - pod.radius * 0.3, py - pod.radius * 0.3, pod.radius * 0.32, 0, Math.PI * 2);
-        ctx.fill();
+        pod.draw(ctx);
       }
       ctx.restore();
     }
