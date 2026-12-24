@@ -37,19 +37,49 @@
       </header>
 
       <!-- Menu Overlay -->
-      <section id="overlay-menu" class="overlay">
-        <div class="panel">
-          <p class="eyebrow">BIOLUMINESCENT FLOW PUZZLE</p>
+      <section id="overlay-menu" class="overlay menu-overlay">
+        <div class="panel menu-panel">
+          <div class="menu-crest" aria-hidden="true">
+            <span class="crest-line"></span>
+            <span class="crest-gem"></span>
+            <span class="crest-line"></span>
+          </div>
+          <p class="eyebrow">SUBTERRANEAN RHYTHM &amp; FLOW</p>
           <h1 class="title">Hyphae Network<br /><span>Rheostat</span></h1>
           <p class="subtitle">
-            Tune the living resistance dials along each mycelial filament so every
-            node stays within its target nutrient flow band.
+            Attune the living dials of the fungal grove and conduct glowing
+            nutrient currents in harmony.
           </p>
-          <div class="controls-hint">
-            <span><strong>Click &amp; Drag</strong> or <strong>Scroll</strong> on a dial to tune flow</span>
-            <span><strong>P / Esc</strong> Pause &middot; <strong>R</strong> Restart</span>
+          <div class="menu-actions">
+            <button id="btn-start" class="primary-btn menu-play-btn" type="button">
+              <span class="btn-glow" aria-hidden="true"></span>
+              Play
+            </button>
+            <div class="menu-secondary-row">
+              <button id="btn-instructions" class="secondary-btn menu-sub-btn" type="button">
+                Instructions
+              </button>
+              <button id="btn-sound" class="secondary-btn menu-sub-btn" type="button" aria-pressed="true">
+                Sound: <span id="sound-state">On</span>
+              </button>
+            </div>
           </div>
-          <button id="btn-start" class="primary-btn" type="button">Begin Cultivation</button>
+        </div>
+      </section>
+
+      <!-- Instructions Overlay -->
+      <section id="overlay-instructions" class="overlay hidden">
+        <div class="panel compact instructions-panel">
+          <p class="eyebrow">HOW TO CULTIVATE</p>
+          <h2 class="overlay-title">Instructions</h2>
+          <ul class="instructions-list">
+            <li><strong>Tune the Dials:</strong> Click &amp; drag vertically or scroll on any rheostat dial to raise or lower its nutrient flow.</li>
+            <li><strong>Match the Band:</strong> Keep every target node inside its displayed flow range so it glows emerald.</li>
+            <li><strong>Hold Equilibrium:</strong> Maintain balance across all nodes until the hold timer fills to clear the network.</li>
+            <li><strong>Watch the Surges:</strong> Later groves pulse with rhythmic supply waves—adjust smoothly to protect stability.</li>
+            <li><strong>Shortcuts:</strong> <code>P</code> / <code>Esc</code> to pause &middot; <code>R</code> to restart.</li>
+          </ul>
+          <button id="btn-close-instructions" class="primary-btn" type="button">Back to Grove</button>
         </div>
       </section>
 
