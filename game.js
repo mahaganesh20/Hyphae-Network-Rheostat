@@ -919,8 +919,8 @@
         this._drawTargetsAndDials(ctx, network);
         this._drawCollisionEffects(ctx);
         if (rhythm) this._drawRhythmBar(ctx, rhythm);
-        if (network.levelDef.name === 'First Tendrils') {
-          this._drawTutorialHint(ctx);
+        if (network.levelDef.name === 'First Tendrils' && this._tutorialState) {
+          this._drawTutorialHint(ctx, this._tutorialState);
         }
       }
 
@@ -1444,27 +1444,32 @@
       }
     }
 
-    _drawTutorialHint(ctx) {
+    _drawTutorialHint(ctx, tut) {
       const cx = CONFIG.LOGICAL_WIDTH * 0.5;
       const y = 104;
+      const done = tut.completed;
+      const steps = [
+        'STEP 1/4: Drag a dial, use sliders, or press ↑/↓ to adjust resistance (Ω).',
+        'STEP 2/4: Shift resistance further to see the conveyor belt speed respond!',
+        'STEP 3/4: Watch the glowing barrier change between RED, AMBER & CYAN.',
+        'STEP 4/4: Adjust resistance as the beat markers meet the center diamond!',
+      ];
+      const text = done ? 'TUTORIAL COMPLETE! Balance both nodes to clear Level 1.' : steps[tut.step] || steps[0];
+
       ctx.save();
-      ctx.fillStyle = 'rgba(7, 15, 19, 0.72)';
-      ctx.strokeStyle = 'rgba(94, 234, 212, 0.35)';
-      ctx.lineWidth = 1.2;
+      ctx.fillStyle = done ? 'rgba(12, 38, 34, 0.88)' : 'rgba(7, 15, 19, 0.82)';
+      ctx.strokeStyle = done ? '#3ef0c8' : 'rgba(253, 230, 138, 0.55)';
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.roundRect(cx - 275, y - 13, 550, 26, 13);
+      ctx.roundRect(cx - 295, y - 14, 590, 28, 14);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#cbe2dc';
-      ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = done ? '#3ef0c8' : '#fde68a';
+      ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(
-        'TUTORIAL: Lower Ω speeds up flow & conveyor belts · Balance both nodes to clear!',
-        cx,
-        y + 0.5
-      );
+      ctx.fillText(text, cx, y + 0.5);
       ctx.restore();
     }
 
@@ -1926,8 +1931,37 @@
         this.score += res.bonus;
         this.stability = Math.min(100, this.stability + (res.grade === 'PERFECT' ? 2.5 : 1.0));
         this.sound.playChime(res.grade === 'PERFECT' ? 783.99 : 659.25, 0.12, 0.06);
+        if (this.tutorial && !this.tutorial.completed && this.tutorial.step === 3) {
+          this.tutorial.completed = true;
+          this.tutorialCompleted = true;
+        }
       }
       return res;
+    }
+
+    _updateTutorial() {
+      const tut = this.tutorial;
+      if (!tut || tut.completed || !this.network.targets.length) return;
+      const r0 = this.network.targets[0].dial.getResistance();
+
+      if (tut.step === 0) {
+        // Complete step 1 once any dial resistance changes noticeably
+        if (Math.abs(r0 - tut.lastRes) >= 0.12 || this.network.targets.some((n, i) => i > 0 && Math.abs(n.dial.getResistance() - 1 / 0.8) >= 0.12)) {
+          tut.step = 1;
+          tut.lastRes = r0;
+        }
+      } else if (tut.step === 1) {
+        // Complete step 2 after a clearer speed-changing resistance shift
+        if (Math.abs(r0 - tut.lastRes) >= 0.6) {
+          tut.step = 2;
+          tut.phaseAtStep2 = this.rhythm.phaseIndex;
+        }
+      } else if (tut.step === 2) {
+        // Complete step 3 once the player witnesses a barrier phase transition
+        if (this.rhythm.phaseIndex !== tut.phaseAtStep2) {
+          tut.step = 3;
+        }
+      }
     }
 
     _syncSelectedDial() {
@@ -1939,6 +1973,16 @@
     _startLevel(index) {
       this.network.loadLevel(index);
       this.renderer.configureConveyorsForLevel(index);
+      this.tutorialCompleted = false;
+      this.tutorial = index === 0
+        ? {
+            step: 0,
+            completed: false,
+            lastRes: this.network.targets[0]?.dial.getResistance() || 1,
+            phaseAtStep2: this.rhythm.phaseIndex,
+          }
+        : null;
+      this.renderer._tutorialState = this.tutorial;
       this.selectedDialIndex = 0;
       this._buildRheostatPanel();
       this._syncSelectedDial();
@@ -2122,6 +2166,7 @@
       if (this.state !== GAME_STATE.PLAYING) return;
 
       this._checkPodBarrierCollisions();
+      this._updateTutorial();
       this.input.updateDialInteractions(this.network);
 
       if (this.network.allBalanced()) {
