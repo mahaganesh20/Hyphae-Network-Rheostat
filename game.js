@@ -536,6 +536,58 @@
   }
 
   // ---------------------------------------------------------------------------
+  // 3.6 Rhythm Cycle (Beat Indicators, Timing Window & Sync Rewards)
+  // ---------------------------------------------------------------------------
+  class RhythmCycle {
+    constructor(bpm = 96) {
+      this.bpm = bpm;
+      this.beatDuration = 60 / bpm;
+      this.elapsed = 0;
+      this.beatIndex = 0;
+      this.beatPhase = 0;
+      this.beatPulse = 0;
+      this.feedback = null; // { label, color, age, duration }
+      this.combo = 0;
+    }
+
+    update(dt) {
+      this.elapsed += dt;
+      const totalBeats = this.elapsed / this.beatDuration;
+      const nextIndex = Math.floor(totalBeats);
+      if (nextIndex > this.beatIndex) {
+        this.beatIndex = nextIndex;
+        this.beatPulse = 1.0;
+      }
+      this.beatPhase = totalBeats - nextIndex;
+      this.beatPulse = Math.max(0, this.beatPulse - dt * 3.4);
+
+      if (this.feedback) {
+        this.feedback.age += dt;
+        if (this.feedback.age >= this.feedback.duration) {
+          this.feedback = null;
+        }
+      }
+    }
+
+    evaluateTiming() {
+      // Distance to nearest beat peak (0 or 1)
+      const dist = Math.min(this.beatPhase, 1 - this.beatPhase);
+      if (dist <= 0.14) {
+        this.combo += 1;
+        this.feedback = { label: `PERFECT!`, color: '#fde68a', age: 0, duration: 0.7 };
+        return { grade: 'PERFECT', multiplier: 1.5, bonus: 40 + Math.min(this.combo, 8) * 5 };
+      }
+      if (dist <= 0.28) {
+        this.combo += 1;
+        this.feedback = { label: `GOOD`, color: '#3ef0c8', age: 0, duration: 0.6 };
+        return { grade: 'GOOD', multiplier: 1.2, bonus: 15 };
+      }
+      this.combo = 0;
+      return { grade: 'OFF', multiplier: 1.0, bonus: 0 };
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // 4. Input Manager (Pointer, Drag, Wheel, Keyboard)
   // ---------------------------------------------------------------------------
   class InputManager {
@@ -776,7 +828,7 @@
       return this.transform;
     }
 
-    render(network, time, isMenu = false) {
+    render(network, time, isMenu = false, rhythm = null) {
       const ctx = this.ctx;
       const { scale, offsetX, offsetY } = this.transform;
 
@@ -798,8 +850,9 @@
         this._drawConveyorBridges(ctx, network, time);
         this._drawCrossLinks(ctx, network, time);
         this._drawFilaments(ctx, network);
-        this._drawSource(ctx, network, time);
+        this._drawSource(ctx, network, time, rhythm);
         this._drawTargetsAndDials(ctx, network);
+        if (rhythm) this._drawRhythmBar(ctx, rhythm);
       }
 
       ctx.restore();
@@ -1322,9 +1375,74 @@
       }
     }
 
-    _drawSource(ctx, network, time) {
+    _drawRhythmBar(ctx, rhythm) {
+      const cx = CONFIG.LOGICAL_WIDTH * 0.5;
+      const y = 34;
+      const halfW = 130;
+      const pulse = rhythm.beatPulse;
+
+      ctx.save();
+      // Track pill background
+      ctx.fillStyle = 'rgba(7, 15, 19, 0.78)';
+      ctx.strokeStyle = `rgba(94, 234, 212, ${0.28 + pulse * 0.45})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(cx - halfW - 14, y - 14, (halfW + 14) * 2, 28, 14);
+      ctx.fill();
+      ctx.stroke();
+
+      // Center guide line
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx - halfW, y);
+      ctx.lineTo(cx + halfW, y);
+      ctx.stroke();
+
+      // Incoming beat markers gliding from both sides toward center diamond
+      const travel = 1 - rhythm.beatPhase;
+      for (const side of [-1, 1]) {
+        const mx = cx + side * travel * halfW;
+        const alpha = 0.35 + (1 - travel) * 0.65;
+        ctx.fillStyle = `rgba(62, 240, 200, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(mx, y, 4.5 + (1 - travel) * 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Center target diamond pulsing on beat
+      const dr = 8 + pulse * 4;
+      ctx.fillStyle = pulse > 0.4 ? '#fde68a' : '#3ef0c8';
+      ctx.beginPath();
+      ctx.moveTo(cx, y - dr);
+      ctx.lineTo(cx + dr, y);
+      ctx.lineTo(cx, y + dr);
+      ctx.lineTo(cx - dr, y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Floating sync feedback label
+      if (rhythm.feedback) {
+        const progress = rhythm.feedback.age / rhythm.feedback.duration;
+        const fy = y + 32 - progress * 14;
+        ctx.globalAlpha = Math.max(0, 1 - progress);
+        ctx.fillStyle = rhythm.feedback.color;
+        ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(
+          rhythm.combo > 1 ? `${rhythm.feedback.label} ×${rhythm.combo}` : rhythm.feedback.label,
+          cx,
+          fy
+        );
+      }
+      ctx.restore();
+    }
+
+    _drawSource(ctx, network, time, rhythm = null) {
       const { x, y } = network.source;
-      const pulse = 1 + Math.sin(time * 2.6) * 0.06;
+      const beat = rhythm ? rhythm.beatPulse * 0.08 : 0;
+      const pulse = 1 + Math.sin(time * 2.6) * 0.05 + beat;
 
       // Halo
       const halo = ctx.createRadialGradient(x, y, 16, x, y, 76 * pulse);
@@ -1449,6 +1567,7 @@
     constructor() {
       this.canvas = document.getElementById('gameCanvas');
       this.sound = new SoundManager();
+      this.rhythm = new RhythmCycle(96);
       this.renderer = new Renderer(this.canvas);
       this.network = new HyphaeNetwork(0);
       this.state = GAME_STATE.MENU;
@@ -1572,14 +1691,26 @@
           }
         } else if (k === 'arrowup' || k === 'arrowright' || k === 'w' || k === 'd') {
           // Lower resistance -> higher flow & faster conveyor speed
-          this.network.targets[this.selectedDialIndex].dial.adjust(0.06);
+          const res = this._triggerRhythmReward();
+          this.network.targets[this.selectedDialIndex].dial.adjust(0.06 * res.multiplier);
           this.sound.playChime(523.25 + this.selectedDialIndex * 40, 0.08, 0.04);
         } else if (k === 'arrowdown' || k === 'arrowleft' || k === 's' || k === 'a') {
           // Raise resistance -> lower flow & slower conveyor speed
-          this.network.targets[this.selectedDialIndex].dial.adjust(-0.06);
+          const res = this._triggerRhythmReward();
+          this.network.targets[this.selectedDialIndex].dial.adjust(-0.06 * res.multiplier);
           this.sound.playChime(392 + this.selectedDialIndex * 30, 0.08, 0.04);
         }
       }
+    }
+
+    _triggerRhythmReward() {
+      const res = this.rhythm.evaluateTiming();
+      if (res.bonus > 0) {
+        this.score += res.bonus;
+        this.stability = Math.min(100, this.stability + (res.grade === 'PERFECT' ? 2.5 : 1.0));
+        this.sound.playChime(res.grade === 'PERFECT' ? 783.99 : 659.25, 0.12, 0.06);
+      }
+      return res;
     }
 
     _syncSelectedDial() {
@@ -1658,6 +1789,7 @@
           btn.addEventListener('click', (e) => {
             e.stopPropagation();
             const step = parseFloat(btn.dataset.step);
+            this._triggerRhythmReward();
             applyResistanceValue(node.dial.getResistance() + step);
             this.sound.playChime(step < 0 ? 540 : 410, 0.08, 0.04);
           });
@@ -1725,7 +1857,12 @@
         const dt = Math.min(Math.max(rawDt, 0), CONFIG.MAX_DT);
 
         this.update(dt);
-        this.renderer.render(this.network, this.totalTime, this.state === GAME_STATE.MENU);
+        this.renderer.render(
+          this.network,
+          this.totalTime,
+          this.state === GAME_STATE.MENU,
+          this.state === GAME_STATE.PLAYING ? this.rhythm : null
+        );
 
         this.rafId = requestAnimationFrame(tick);
       };
@@ -1736,6 +1873,7 @@
       if (this.state === GAME_STATE.PAUSED) return;
 
       this.totalTime += dt;
+      this.rhythm.update(dt);
       this.renderer.updateEnvironment(dt, this.network);
       this.network.update(dt);
 
