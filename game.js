@@ -14,8 +14,8 @@
     MAX_DT: 0.05,
     DIAL_RADIUS: 24,
     HOLD_TARGET_SECONDS: 6.0,
-    STABILITY_DRAIN_PER_BAD_NODE: 9.0,
-    STABILITY_RECOVERY_PER_SEC: 4.5,
+    STABILITY_DRAIN_PER_BAD_NODE: 6.5,
+    STABILITY_RECOVERY_PER_SEC: 5.5,
     COLORS: {
       bgTop: '#102024',
       bgBottom: '#091114',
@@ -646,12 +646,12 @@
     evaluateTiming() {
       // Distance to nearest beat peak (0 = just after, 1 = just before)
       const dist = Math.min(this.beatPhase, 1 - this.beatPhase);
-      if (dist <= 0.15) {
+      if (dist <= 0.16) {
         this.combo += 1;
         this.feedback = { label: `PERFECT!`, color: '#fde68a', age: 0, duration: 0.72 };
         return { grade: 'PERFECT', multiplier: 1.5, bonus: 40 + Math.min(this.combo, 8) * 5 };
       }
-      if (dist <= 0.30) {
+      if (dist <= 0.32) {
         this.combo += 1;
         this.feedback = { label: `GOOD`, color: '#3ef0c8', age: 0, duration: 0.62 };
         return { grade: 'GOOD', multiplier: 1.2, bonus: 15 };
@@ -973,22 +973,22 @@
       if (levelIndex === 0) {
         // Level 1: calm tutorial room with only 2 slow-moving conveyor belts and no dead-ends
         this.conveyors = [
-          new ConveyorBelt({ x: 185, y: 632, width: 320, dir: 1, speed: 30, podCount: 3, accent: '#3ef0c8' }),
-          new ConveyorBelt({ x: 775, y: 632, width: 320, dir: -1, speed: 30, podCount: 3, accent: '#c4b5fd' }),
+          new ConveyorBelt({ x: 185, y: 632, width: 320, dir: 1, speed: 26, podCount: 3, accent: '#3ef0c8' }),
+          new ConveyorBelt({ x: 775, y: 632, width: 320, dir: -1, speed: 26, podCount: 3, accent: '#c4b5fd' }),
         ];
         this.sporeObstacles = [];
       } else {
         this.conveyors = [
-          new ConveyorBelt({ x: 140, y: 72, width: 280, dir: 1, speed: 46, podCount: 4, accent: '#3ef0c8' }),
-          new ConveyorBelt({ x: 860, y: 72, width: 280, dir: -1, speed: 34, podCount: 4, accent: '#c4b5fd' }),
-          new ConveyorBelt({ x: 175, y: 628, width: 290, dir: 1, speed: 52, podCount: 5, accent: '#3ef0c8' }),
-          new ConveyorBelt({ x: 505, y: 668, width: 270, dir: 1, speed: 28, podCount: 3, accent: '#fde68a' }),
-          new ConveyorBelt({ x: 815, y: 628, width: 290, dir: -1, speed: 60, podCount: 5, accent: '#a78bfa' }),
+          new ConveyorBelt({ x: 140, y: 72, width: 280, dir: 1, speed: 40, podCount: 4, accent: '#3ef0c8' }),
+          new ConveyorBelt({ x: 860, y: 72, width: 280, dir: -1, speed: 32, podCount: 4, accent: '#c4b5fd' }),
+          new ConveyorBelt({ x: 175, y: 628, width: 290, dir: 1, speed: 44, podCount: 4, accent: '#3ef0c8' }),
+          new ConveyorBelt({ x: 505, y: 668, width: 270, dir: 1, speed: 26, podCount: 3, accent: '#fde68a' }),
+          new ConveyorBelt({ x: 815, y: 628, width: 290, dir: -1, speed: 48, podCount: 4, accent: '#a78bfa' }),
         ];
-        // Moving dormant spore dead-ends introduced in Level 2+
+        // Moving dormant spore dead-ends introduced in Level 2+ with generous warning time
         this.sporeObstacles = [
-          new DormantSporeObstacle({ ax: 245, ay: 622, bx: 405, by: 622, radius: 17, phase: 0.2 }),
-          new DormantSporeObstacle({ ax: 890, ay: 622, bx: 1030, by: 622, radius: 17, phase: 1.8 }),
+          new DormantSporeObstacle({ ax: 245, ay: 622, bx: 405, by: 622, radius: 16, idleTime: 3.0, warnTime: 1.1, moveTime: 1.6, phase: 0.2 }),
+          new DormantSporeObstacle({ ax: 890, ay: 622, bx: 1030, by: 622, radius: 16, idleTime: 3.0, warnTime: 1.1, moveTime: 1.6, phase: 1.8 }),
         ];
       }
     }
