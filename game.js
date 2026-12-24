@@ -763,6 +763,8 @@
       if (isMenu) {
         this._drawMenuGrove(ctx, time);
       } else {
+        this._drawConveyorBridges(ctx, network, time);
+        this._drawCrossLinks(ctx, network, time);
         this._drawFilaments(ctx, network);
         this._drawSource(ctx, network, time);
         this._drawTargetsAndDials(ctx, network);
@@ -1135,6 +1137,111 @@
         ctx.beginPath();
         ctx.arc(m.x - m.capR * 0.32, capY - m.capR * 0.38, m.capR * 0.13, 0, Math.PI * 2);
         ctx.arc(m.x + m.capR * 0.22, capY - m.capR * 0.5, m.capR * 0.09, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    _drawConveyorBridges(ctx, network, time) {
+      if (!this.conveyors || !this.conveyors.length) return;
+      const src = network.source;
+      const targets = network.targets;
+
+      // Link each conveyor belt midpoint/endpoint to the nearest control point (source or dial)
+      for (let i = 0; i < this.conveyors.length; i++) {
+        const b = this.conveyors[i];
+        const anchor = {
+          x: b.dir > 0 ? b.x + b.width - 14 : b.x + 14,
+          y: b.y + b.height * 0.5,
+        };
+
+        // Pick closest node: source or a rheostat dial
+        let end = src;
+        let activeHighlight = false;
+        let flowFactor = 0.65;
+        let bestDist = distSq(anchor.x, anchor.y, src.x, src.y);
+
+        for (const node of targets) {
+          const d = distSq(anchor.x, anchor.y, node.dial.x, node.dial.y);
+          if (d < bestDist) {
+            bestDist = d;
+            end = node.dial;
+            activeHighlight = node.dial.isHovered || node.dial.isDragging;
+            flowFactor = 0.4 + node.dial.setting * 0.8;
+          }
+        }
+
+        const midX = lerp(anchor.x, end.x, 0.5);
+        const cp1 = { x: anchor.x, y: lerp(anchor.y, end.y, 0.45) };
+        const cp2 = { x: midX, y: lerp(anchor.y, end.y, 0.78) };
+
+        ctx.save();
+        ctx.lineCap = 'round';
+        // Sheath
+        ctx.strokeStyle = 'rgba(18, 38, 44, 0.85)';
+        ctx.lineWidth = activeHighlight ? 7 : 5;
+        ctx.beginPath();
+        ctx.moveTo(anchor.x, anchor.y);
+        ctx.bezierCurveTo(cp1.x, cp1.y, cp2.x, cp2.y, end.x, end.y);
+        ctx.stroke();
+
+        // Glowing organic core
+        ctx.strokeStyle = activeHighlight ? '#fde68a' : b.accent;
+        ctx.globalAlpha = activeHighlight ? 0.65 : 0.28;
+        ctx.lineWidth = activeHighlight ? 2.8 : 2.0;
+        ctx.beginPath();
+        ctx.moveTo(anchor.x, anchor.y);
+        ctx.bezierCurveTo(cp1.x, cp1.y, cp2.x, cp2.y, end.x, end.y);
+        ctx.stroke();
+
+        // Moving energy particles along bridge
+        const count = 3;
+        for (let k = 0; k < count; k++) {
+          const t = (time * (0.2 + flowFactor * 0.22) + k / count + i * 0.17) % 1;
+          const pt = cubicBezierPoint(anchor, cp1, cp2, end, t);
+          ctx.globalAlpha = activeHighlight ? 0.95 : 0.75;
+          ctx.fillStyle = activeHighlight ? '#fde68a' : b.accent;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, activeHighlight ? 3.2 : 2.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    _drawCrossLinks(ctx, network, time) {
+      const targets = network.targets;
+      if (targets.length < 2) return;
+
+      // Subtle living cross-links between adjacent rheostat control points
+      for (let i = 0; i < targets.length - 1; i++) {
+        const a = targets[i].dial;
+        const b = targets[i + 1].dial;
+        const isActive = a.isHovered || a.isDragging || b.isHovered || b.isDragging;
+        const midX = lerp(a.x, b.x, 0.5) + (i % 2 === 0 ? -36 : 36);
+        const midY = lerp(a.y, b.y, 0.5);
+
+        ctx.save();
+        ctx.setLineDash([6, 8]);
+        ctx.lineDashOffset = -time * 24;
+        ctx.strokeStyle = isActive ? '#fde68a' : '#5eead4';
+        ctx.globalAlpha = isActive ? 0.55 : 0.2;
+        ctx.lineWidth = isActive ? 2.4 : 1.6;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.quadraticCurveTo(midX, midY, b.x, b.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Energy bead oscillating across the cross-link
+        const u = 0.5 + 0.5 * Math.sin(time * (1.2 + i * 0.2));
+        const inv = 1 - u;
+        const px = inv * inv * a.x + 2 * inv * u * midX + u * u * b.x;
+        const py = inv * inv * a.y + 2 * inv * u * midY + u * u * b.y;
+        ctx.globalAlpha = isActive ? 0.95 : 0.6;
+        ctx.fillStyle = isActive ? '#fde68a' : '#c4b5fd';
+        ctx.beginPath();
+        ctx.arc(px, py, isActive ? 3.2 : 2.3, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
