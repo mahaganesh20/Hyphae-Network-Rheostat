@@ -452,6 +452,7 @@
       ctx.scale(scale, scale);
 
       this._drawBackground(ctx, time, isMenu);
+      this._drawGroveEnvironment(ctx, time, isMenu);
       if (isMenu) {
         this._drawMenuGrove(ctx, time);
       } else {
@@ -507,6 +508,235 @@
         ctx.arc(x, y, s.r, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
+      }
+    }
+
+    _drawGroveEnvironment(ctx, time, isMenu) {
+      const w = CONFIG.LOGICAL_WIDTH;
+      const h = CONFIG.LOGICAL_HEIGHT;
+      const beat = 0.5 + 0.5 * Math.sin(time * 2.1);
+
+      // Atmospheric volumetric light shafts from the upper cavern
+      ctx.save();
+      const shafts = [
+        { x: 260, topW: 90, botW: 250, alpha: 0.055 },
+        { x: 640, topW: 130, botW: 360, alpha: 0.065 },
+        { x: 1020, topW: 85, botW: 230, alpha: 0.05 },
+      ];
+      for (let i = 0; i < shafts.length; i++) {
+        const s = shafts[i];
+        const shimmer = 0.75 + 0.25 * Math.sin(time * 0.7 + i * 1.9);
+        const grad = ctx.createLinearGradient(s.x, 0, s.x, h * 0.85);
+        grad.addColorStop(0, `rgba(94, 234, 212, ${s.alpha * shimmer})`);
+        grad.addColorStop(0.55, `rgba(196, 181, 253, ${s.alpha * 0.35 * shimmer})`);
+        grad.addColorStop(1, 'rgba(9, 17, 20, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(s.x - s.topW * 0.5, 0);
+        ctx.lineTo(s.x + s.topW * 0.5, 0);
+        ctx.lineTo(s.x + s.botW * 0.5, h);
+        ctx.lineTo(s.x - s.botW * 0.5, h);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Interconnected background hyphae web (subtle behind gameplay)
+      const webLines = [
+        [0, 190, 220, 130, 380, 260, 560, 180],
+        [560, 180, 740, 110, 910, 240, 1280, 160],
+        [140, 560, 340, 480, 520, 590, 760, 520],
+        [760, 520, 940, 460, 1110, 580, 1280, 500],
+        [320, 120, 420, 310, 360, 460, 490, 620],
+        [940, 140, 860, 320, 920, 460, 810, 620],
+      ];
+      ctx.save();
+      ctx.globalAlpha = isMenu ? 0.24 : 0.14;
+      for (let i = 0; i < webLines.length; i++) {
+        const l = webLines[i];
+        ctx.strokeStyle = i % 2 === 0 ? '#3ef0c8' : '#a78bfa';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(l[0], l[1]);
+        ctx.bezierCurveTo(l[2], l[3], l[4], l[5], l[6], l[7]);
+        ctx.stroke();
+
+        // Traveling tiny bioluminescent pulse
+        const t = (time * (0.14 + i * 0.025) + i * 0.31) % 1;
+        const p = cubicBezierPoint(
+          { x: l[0], y: l[1] },
+          { x: l[2], y: l[3] },
+          { x: l[4], y: l[5] },
+          { x: l[6], y: l[7] },
+          t
+        );
+        ctx.fillStyle = '#fde68a';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Fungal pillar / spire structures on far left and right
+      const drawSpire = (baseX, baseY, height, width, flip = 1) => {
+        ctx.save();
+        ctx.fillStyle = '#0c181d';
+        ctx.beginPath();
+        ctx.moveTo(baseX - width * 0.55, baseY);
+        ctx.quadraticCurveTo(baseX - width * 0.25 * flip, baseY - height * 0.55, baseX - width * 0.18, baseY - height);
+        ctx.lineTo(baseX + width * 0.22, baseY - height);
+        ctx.quadraticCurveTo(baseX + width * 0.35 * flip, baseY - height * 0.5, baseX + width * 0.6, baseY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Shelf fungi brackets on the spire
+        const shelves = [0.28, 0.5, 0.72];
+        for (let i = 0; i < shelves.length; i++) {
+          const sy = baseY - height * shelves[i];
+          const sr = width * (0.48 - i * 0.08);
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(62, 240, 200, 0.22)' : 'rgba(196, 181, 253, 0.2)';
+          ctx.beginPath();
+          ctx.ellipse(baseX + flip * width * 0.22, sy, sr, 9, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      };
+      drawSpire(64, h, 470, 92, 1);
+      drawSpire(w - 58, h, 500, 98, -1);
+
+      // Glowing underground roots arching from the ceiling
+      const roots = [
+        [150, 0, 195, 110, 130, 200, 205, 290],
+        [430, 0, 410, 75, 470, 130, 445, 190],
+        [850, 0, 880, 70, 820, 135, 845, 195],
+        [1130, 0, 1085, 115, 1150, 210, 1075, 300],
+      ];
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (const r of roots) {
+        ctx.strokeStyle = '#112026';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.moveTo(r[0], r[1]);
+        ctx.bezierCurveTo(r[2], r[3], r[4], r[5], r[6], r[7]);
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(94, 234, 212, ${0.12 + beat * 0.1})`;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(r[0], r[1]);
+        ctx.bezierCurveTo(r[2], r[3], r[4], r[5], r[6], r[7]);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Stratified underground soil layers at the bottom
+      const layers = [
+        { y: 618, amp: 14, freq: 0.006, color: '#0f1d22' },
+        { y: 650, amp: 12, freq: 0.0085, color: '#0b1519' },
+        { y: 682, amp: 9, freq: 0.011, color: '#070e12' },
+      ];
+      for (let i = 0; i < layers.length; i++) {
+        const ly = layers[i];
+        ctx.fillStyle = ly.color;
+        ctx.beginPath();
+        ctx.moveTo(0, h);
+        for (let x = 0; x <= w; x += 32) {
+          const wave = Math.sin(x * ly.freq + i * 1.4) * ly.amp + Math.cos(x * ly.freq * 2.1) * (ly.amp * 0.35);
+          ctx.lineTo(x, ly.y + wave);
+        }
+        ctx.lineTo(w, h);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Animated subterranean conveyor belts carrying nutrient spore pods
+      const belts = [
+        { x: 185, y: 662, width: 320, dir: 1, speed: 34 },
+        { x: 775, y: 662, width: 320, dir: -1, speed: 34 },
+      ];
+      for (const b of belts) {
+        const bh = 16;
+        const r = bh * 0.5;
+        ctx.save();
+        // Belt housing
+        ctx.fillStyle = '#13242b';
+        ctx.strokeStyle = 'rgba(94, 234, 212, 0.25)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(b.x, b.y, b.width, bh, r);
+        ctx.fill();
+        ctx.stroke();
+
+        // Moving tread chevrons
+        const spacing = 22;
+        const offset = ((time * b.speed * b.dir) % spacing + spacing) % spacing;
+        ctx.strokeStyle = 'rgba(253, 230, 138, 0.28)';
+        ctx.lineWidth = 2;
+        for (let x = b.x + offset + 8; x < b.x + b.width - 8; x += spacing) {
+          ctx.beginPath();
+          ctx.moveTo(x - 3 * b.dir, b.y + 4);
+          ctx.lineTo(x + 2 * b.dir, b.y + bh * 0.5);
+          ctx.lineTo(x - 3 * b.dir, b.y + bh - 4);
+          ctx.stroke();
+        }
+
+        // End rollers
+        for (const rx of [b.x + r, b.x + b.width - r]) {
+          ctx.fillStyle = '#1f3a44';
+          ctx.beginPath();
+          ctx.arc(rx, b.y + r, 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Glowing spore pods riding on the conveyor
+        const podCount = 4;
+        for (let i = 0; i < podCount; i++) {
+          const raw = (i / podCount + (time * b.speed * b.dir) / b.width) % 1;
+          const u = raw < 0 ? raw + 1 : raw;
+          const px = b.x + 16 + u * (b.width - 32);
+          const py = b.y - 4;
+          ctx.fillStyle = i % 2 === 0 ? '#3ef0c8' : '#c4b5fd';
+          ctx.beginPath();
+          ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Ambient glowing mushroom clusters along the soil edge (only during gameplay; menu draws larger hero ones)
+      if (!isMenu) {
+        const clusters = [
+          { x: 112, y: 650, h: 46, r: 22, hue: '#3ef0c8', p: 0.4 },
+          { x: 152, y: 656, h: 30, r: 14, hue: '#c4b5fd', p: 1.7 },
+          { x: 640, y: 678, h: 38, r: 18, hue: '#fde68a', p: 2.3 },
+          { x: 1138, y: 656, h: 48, r: 23, hue: '#c4b5fd', p: 0.9 },
+          { x: 1178, y: 648, h: 32, r: 15, hue: '#3ef0c8', p: 2.8 },
+        ];
+        for (const m of clusters) {
+          const glow = 0.5 + 0.5 * Math.sin(time * 2.2 + m.p);
+          const capY = m.y - m.h;
+          ctx.save();
+          const halo = ctx.createRadialGradient(m.x, capY, 2, m.x, capY, m.r * 2.2);
+          halo.addColorStop(0, m.hue);
+          halo.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.globalAlpha = 0.14 + glow * 0.12;
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(m.x, capY, m.r * 2.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.globalAlpha = 0.9;
+          ctx.fillStyle = '#182b30';
+          ctx.fillRect(m.x - m.r * 0.16, capY + 2, m.r * 0.32, m.h - 2);
+
+          ctx.fillStyle = m.hue;
+          ctx.beginPath();
+          ctx.arc(m.x, capY + 4, m.r, Math.PI, 0, false);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
       }
     }
 
