@@ -228,6 +228,153 @@
   }
 
   // ---------------------------------------------------------------------------
+  // 3.5 Conveyor Belt System (Energy Pod Transport)
+  // ---------------------------------------------------------------------------
+  class ConveyorBelt {
+    constructor({ x, y, width, height = 16, dir = 1, speed = 40, podCount = 4, accent = '#3ef0c8' }) {
+      this.x = x;
+      this.y = y;
+      this.width = width;
+      this.height = height;
+      this.dir = dir >= 0 ? 1 : -1;
+      this.speed = speed;
+      this.accent = accent;
+      this.treadOffset = 0;
+      this.rollerAngle = 0;
+
+      const count = Math.max(2, podCount);
+      this.pods = Array.from({ length: count }, (_, i) => ({
+        u: i / count,
+        pulsePhase: i * 1.3 + Math.random() * 0.8,
+        hue: i % 2 === 0 ? accent : '#fde68a',
+        radius: 4.5 + (i % 2) * 1.0,
+      }));
+    }
+
+    update(dt) {
+      const spacing = 22;
+      const move = this.speed * dt;
+      this.treadOffset = (this.treadOffset + move * this.dir) % spacing;
+      if (this.treadOffset < 0) this.treadOffset += spacing;
+
+      const rollerRadius = this.height * 0.5;
+      this.rollerAngle += (move / rollerRadius) * this.dir;
+
+      const pathLen = Math.max(1, this.width - 32);
+      const du = (move / pathLen) * this.dir;
+
+      for (const pod of this.pods) {
+        pod.u += du;
+        if (pod.u > 1) pod.u -= 1;
+        if (pod.u < 0) pod.u += 1;
+        pod.pulsePhase += dt * 4.0;
+      }
+    }
+
+    draw(ctx) {
+      const { x, y, width, height, dir, accent } = this;
+      const r = height * 0.5;
+      const spacing = 22;
+
+      ctx.save();
+      // Housing track
+      ctx.fillStyle = '#112229';
+      ctx.strokeStyle = 'rgba(94, 234, 212, 0.28)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(x, y, width, height, r);
+      ctx.fill();
+      ctx.stroke();
+
+      // Clip interior so treads stay strictly inside the designated belt path
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(x + 2, y + 2, width - 4, height - 4, r - 2);
+      ctx.clip();
+
+      ctx.strokeStyle = accent;
+      ctx.globalAlpha = 0.32;
+      ctx.lineWidth = 2;
+      for (let tx = x + this.treadOffset - spacing; tx < x + width + spacing; tx += spacing) {
+        ctx.beginPath();
+        ctx.moveTo(tx - 3 * dir, y + 4);
+        ctx.lineTo(tx + 3 * dir, y + r);
+        ctx.lineTo(tx - 3 * dir, y + height - 4);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Rotating end rollers
+      for (const rx of [x + r, x + width - r]) {
+        ctx.fillStyle = '#1c3640';
+        ctx.beginPath();
+        ctx.arc(rx, y + r, r - 2.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        const spokeX = Math.cos(this.rollerAngle) * (r - 4.5);
+        const spokeY = Math.sin(this.rollerAngle) * (r - 4.5);
+        ctx.strokeStyle = accent;
+        ctx.globalAlpha = 0.6;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(rx - spokeX, y + r - spokeY);
+        ctx.lineTo(rx + spokeX, y + r + spokeY);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      // Direction indicator badge centered underneath the belt
+      const midX = x + width * 0.5;
+      const indY = y + height + 9;
+      ctx.strokeStyle = accent;
+      ctx.globalAlpha = 0.65;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(midX - 10 * dir, indY);
+      ctx.lineTo(midX + 10 * dir, indY);
+      ctx.lineTo(midX + 5 * dir, indY - 3.5);
+      ctx.moveTo(midX + 10 * dir, indY);
+      ctx.lineTo(midX + 5 * dir, indY + 3.5);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+
+      // Glowing fungal energy pods constrained strictly within [x + 16, x + width - 16]
+      const minX = x + 16;
+      const maxX = x + width - 16;
+      for (const pod of this.pods) {
+        const px = minX + clamp(pod.u, 0, 1) * (maxX - minX);
+        const bob = Math.sin(pod.pulsePhase) * 1.4;
+        const py = y - 5 + bob;
+        const glow = 0.65 + 0.35 * Math.sin(pod.pulsePhase * 1.2);
+
+        // Soft halo
+        const halo = ctx.createRadialGradient(px, py, 1, px, py, pod.radius * 2.8);
+        halo.addColorStop(0, pod.hue);
+        halo.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = 0.25 + glow * 0.25;
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(px, py, pod.radius * 2.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Pod body
+        ctx.globalAlpha = 0.95;
+        ctx.fillStyle = pod.hue;
+        ctx.beginPath();
+        ctx.arc(px, py, pod.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Specular highlight
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+        ctx.beginPath();
+        ctx.arc(px - pod.radius * 0.3, py - pod.radius * 0.3, pod.radius * 0.32, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // 4. Input Manager (Pointer, Drag, Wheel, Keyboard)
   // ---------------------------------------------------------------------------
   class InputManager {
@@ -411,7 +558,20 @@
         { x: 1072, y: 708, stemH: 96, capR: 40, hue: '#3ef0c8', phase: 2.1 },
         { x: 992, y: 712, stemH: 62, capR: 26, hue: '#fde68a', phase: 3.4 },
       ];
+      this.conveyors = [
+        new ConveyorBelt({ x: 140, y: 72, width: 280, dir: 1, speed: 46, podCount: 4, accent: '#3ef0c8' }),
+        new ConveyorBelt({ x: 860, y: 72, width: 280, dir: -1, speed: 34, podCount: 4, accent: '#c4b5fd' }),
+        new ConveyorBelt({ x: 175, y: 628, width: 290, dir: 1, speed: 52, podCount: 5, accent: '#3ef0c8' }),
+        new ConveyorBelt({ x: 505, y: 668, width: 270, dir: 1, speed: 28, podCount: 3, accent: '#fde68a' }),
+        new ConveyorBelt({ x: 815, y: 628, width: 290, dir: -1, speed: 60, podCount: 5, accent: '#a78bfa' }),
+      ];
       this.resize();
+    }
+
+    updateEnvironment(dt) {
+      for (const belt of this.conveyors) {
+        belt.update(dt);
+      }
     }
 
     resize() {
@@ -650,58 +810,9 @@
         ctx.fill();
       }
 
-      // Animated subterranean conveyor belts carrying nutrient spore pods
-      const belts = [
-        { x: 185, y: 662, width: 320, dir: 1, speed: 34 },
-        { x: 775, y: 662, width: 320, dir: -1, speed: 34 },
-      ];
-      for (const b of belts) {
-        const bh = 16;
-        const r = bh * 0.5;
-        ctx.save();
-        // Belt housing
-        ctx.fillStyle = '#13242b';
-        ctx.strokeStyle = 'rgba(94, 234, 212, 0.25)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.roundRect(b.x, b.y, b.width, bh, r);
-        ctx.fill();
-        ctx.stroke();
-
-        // Moving tread chevrons
-        const spacing = 22;
-        const offset = ((time * b.speed * b.dir) % spacing + spacing) % spacing;
-        ctx.strokeStyle = 'rgba(253, 230, 138, 0.28)';
-        ctx.lineWidth = 2;
-        for (let x = b.x + offset + 8; x < b.x + b.width - 8; x += spacing) {
-          ctx.beginPath();
-          ctx.moveTo(x - 3 * b.dir, b.y + 4);
-          ctx.lineTo(x + 2 * b.dir, b.y + bh * 0.5);
-          ctx.lineTo(x - 3 * b.dir, b.y + bh - 4);
-          ctx.stroke();
-        }
-
-        // End rollers
-        for (const rx of [b.x + r, b.x + b.width - r]) {
-          ctx.fillStyle = '#1f3a44';
-          ctx.beginPath();
-          ctx.arc(rx, b.y + r, 5, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        // Glowing spore pods riding on the conveyor
-        const podCount = 4;
-        for (let i = 0; i < podCount; i++) {
-          const raw = (i / podCount + (time * b.speed * b.dir) / b.width) % 1;
-          const u = raw < 0 ? raw + 1 : raw;
-          const px = b.x + 16 + u * (b.width - 32);
-          const py = b.y - 4;
-          ctx.fillStyle = i % 2 === 0 ? '#3ef0c8' : '#c4b5fd';
-          ctx.beginPath();
-          ctx.arc(px, py, 4.5, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.restore();
+      // Animated subterranean conveyor belts carrying fungal energy pods
+      for (const belt of this.conveyors) {
+        belt.draw(ctx);
       }
 
       // Ambient glowing mushroom clusters along the soil edge (only during gameplay; menu draws larger hero ones)
@@ -1200,6 +1311,7 @@
       if (this.state === GAME_STATE.PAUSED) return;
 
       this.totalTime += dt;
+      this.renderer.updateEnvironment(dt);
       this.network.update(dt);
 
       if (this.state !== GAME_STATE.PLAYING) return;
