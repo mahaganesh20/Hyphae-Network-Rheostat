@@ -267,6 +267,7 @@
       // State flags for future collision detection & level objectives
       this.active = true;
       this.collected = false;
+      this.lastCollisionKey = null;
     }
 
     update(dt, du, belt) {
@@ -421,6 +422,8 @@
       this.accent = accent;
       this.treadOffset = 0;
       this.rollerAngle = 0;
+      this.jammed = false;
+      this.jamTimer = 0;
 
       const count = Math.max(2, podCount);
       const types = podTypes && podTypes.length ? podTypes : POD_TYPE_KEYS;
@@ -439,11 +442,24 @@
       this.speed = this.baseSpeed / r;
     }
 
+    jam(duration = 1.6) {
+      this.jammed = true;
+      this.jamTimer = duration;
+    }
+
     getActivePods() {
       return this.pods.filter((p) => p.active);
     }
 
     update(dt) {
+      if (this.jammed) {
+        this.jamTimer -= dt;
+        if (this.jamTimer <= 0) {
+          this.jammed = false;
+          this.jamTimer = 0;
+        }
+        return;
+      }
       const spacing = 22;
       const move = this.speed * dt;
       this.treadOffset = (this.treadOffset + move * this.dir) % spacing;
@@ -467,13 +483,21 @@
 
       ctx.save();
       // Housing track
-      ctx.fillStyle = '#112229';
-      ctx.strokeStyle = 'rgba(94, 234, 212, 0.28)';
-      ctx.lineWidth = 1.6;
+      ctx.fillStyle = this.jammed ? '#2a1218' : '#112229';
+      ctx.strokeStyle = this.jammed ? '#fb7185' : 'rgba(94, 234, 212, 0.28)';
+      ctx.lineWidth = this.jammed ? 2.4 : 1.6;
       ctx.beginPath();
       ctx.roundRect(x, y, width, height, r);
       ctx.fill();
       ctx.stroke();
+
+      if (this.jammed) {
+        ctx.fillStyle = '#fb7185';
+        ctx.font = '800 9px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('HALTED', x + width * 0.5, y - 18);
+      }
 
       // Clip interior so treads stay strictly inside the designated belt path
       ctx.save();
@@ -793,7 +817,12 @@
         new ConveyorBelt({ x: 505, y: 668, width: 270, dir: 1, speed: 28, podCount: 3, accent: '#fde68a' }),
         new ConveyorBelt({ x: 815, y: 628, width: 290, dir: -1, speed: 60, podCount: 5, accent: '#a78bfa' }),
       ];
+      this.collisionEffects = [];
       this.resize();
+    }
+
+    spawnCollisionEffect(x, y, color = '#fb7185') {
+      this.collisionEffects.push({ x, y, color, age: 0, duration: 0.45 });
     }
 
     updateEnvironment(dt, network = null) {
@@ -817,6 +846,13 @@
       }
       for (const belt of this.conveyors) {
         belt.update(dt);
+      }
+      for (let i = this.collisionEffects.length - 1; i >= 0; i--) {
+        const fx = this.collisionEffects[i];
+        fx.age += dt;
+        if (fx.age >= fx.duration) {
+          this.collisionEffects.splice(i, 1);
+        }
       }
     }
 
@@ -868,6 +904,7 @@
         this._drawFilaments(ctx, network);
         this._drawSource(ctx, network, time, rhythm);
         this._drawTargetsAndDials(ctx, network);
+        this._drawCollisionEffects(ctx);
         if (rhythm) this._drawRhythmBar(ctx, rhythm);
       }
 
@@ -1388,6 +1425,21 @@
           ctx.arc(pt.x, pt.y, 2.5 + node.dial.setting * 2.5, 0, Math.PI * 2);
           ctx.fill();
         }
+      }
+    }
+
+    _drawCollisionEffects(ctx) {
+      for (const fx of this.collisionEffects) {
+        const p = fx.age / fx.duration;
+        const r = 8 + p * 34;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - p);
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = 3.5 * (1 - p) + 1;
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
       }
     }
 
@@ -1998,6 +2050,7 @@
 
       if (this.state !== GAME_STATE.PLAYING) return;
 
+      this._checkPodBarrierCollisions();
       this.input.updateDialInteractions(this.network);
 
       if (this.network.allBalanced()) {
@@ -2023,6 +2076,45 @@
       }
 
       this._syncHUD();
+    }
+
+    _isPodIncompatible(podType, phaseKey) {
+      if (phaseKey === 'red') return podType === 'spore' || podType === 'prism';
+      if (phaseKey === 'amber') return podType === 'bloom';
+      if (phaseKey === 'cyan') return podType === 'amber';
+      return false;
+    }
+
+    _checkPodBarrierCollisions() {
+      const phase = this.rhythm.getCurrentPhase();
+      const barrierX = CONFIG.LOGICAL_WIDTH * 0.5 + 150;
+      const barrierHalfW = 18;
+      const cycleKey = `${Math.floor(this.rhythm.beatIndex / this.rhythm.beatsPerPhase)}-${phase.key}`;
+
+      for (const belt of this.renderer.conveyors) {
+        if (belt.jammed) continue;
+        for (const pod of belt.getActivePods()) {
+          const hitX = Math.abs(pod.x - barrierX) <= barrierHalfW + pod.radius;
+          if (!hitX) continue;
+          if (!this._isPodIncompatible(pod.type, phase.key)) continue;
+          if (pod.lastCollisionKey === cycleKey) continue;
+
+          // Single-fire collision registration for this pod & barrier phase
+          pod.lastCollisionKey = cycleKey;
+          belt.jam(1.6);
+          this.renderer.spawnCollisionEffect(pod.x, pod.y, phase.color);
+          this.stability = Math.max(0, this.stability - 8);
+          this.rhythm.combo = 0;
+          this.sound.playChime(196, 0.22, 0.08);
+
+          if (this.stability <= 0) {
+            this.ui.gameOverSummary.textContent = `Final Score: ${this.score} · Reached Level ${this.levelIndex + 1}`;
+            this._setState(GAME_STATE.GAME_OVER);
+            return;
+          }
+          break;
+        }
+      }
     }
   }
 
