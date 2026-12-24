@@ -1848,6 +1848,10 @@
       this.selectedDialIndex = 0;
       this.stability = 100;
       this.collisions = 0;
+      this.deliveries = 0;
+      this.rhythmAttempts = 0;
+      this.rhythmHits = 0;
+      this.completedLevels = new Set();
       this.holdTimer = 0;
       this.score = 0;
       this.totalTime = 0;
@@ -1873,7 +1877,14 @@
         soundState: document.getElementById('sound-state'),
         paused: document.getElementById('overlay-paused'),
         levelComplete: document.getElementById('overlay-level-complete'),
+        levelCompleteTitle: document.getElementById('level-complete-title'),
         levelCompleteSummary: document.getElementById('level-complete-summary'),
+        statScore: document.getElementById('stat-score'),
+        statDeliveries: document.getElementById('stat-deliveries'),
+        statCollisions: document.getElementById('stat-collisions'),
+        statAccuracy: document.getElementById('stat-accuracy'),
+        statGrade: document.getElementById('stat-grade'),
+        btnNextLevel: document.getElementById('btn-next-level'),
         gameOver: document.getElementById('overlay-gameover'),
         gameOverSummary: document.getElementById('gameover-summary'),
       };
@@ -1932,6 +1943,9 @@
         this.levelIndex += 1;
         this._startLevel(this.levelIndex);
       });
+      document.getElementById('btn-replay-level').addEventListener('click', () => {
+        this._startLevel(this.levelIndex);
+      });
       document.getElementById('btn-menu-complete').addEventListener('click', () => this._setState(GAME_STATE.MENU));
       document.getElementById('btn-retry').addEventListener('click', () => this._startLevel(this.levelIndex));
       document.getElementById('btn-menu-over').addEventListener('click', () => this._setState(GAME_STATE.MENU));
@@ -1982,8 +1996,11 @@
     }
 
     _triggerRhythmReward() {
+      this.rhythmAttempts += 1;
       const res = this.rhythm.evaluateTiming();
       if (res.bonus > 0) {
+        this.rhythmHits += 1;
+        this.deliveries += 1;
         this.score += res.bonus;
         this.stability = Math.min(100, this.stability + (res.grade === 'PERFECT' ? 2.5 : 1.0));
         this.sound.playChime(res.grade === 'PERFECT' ? 783.99 : 659.25, 0.12, 0.06);
@@ -2096,6 +2113,9 @@
       this._syncSelectedDial();
       this.stability = 100;
       this.collisions = 0;
+      this.deliveries = 0;
+      this.rhythmAttempts = 0;
+      this.rhythmHits = 0;
       this.holdTimer = 0;
       this._setState(GAME_STATE.PLAYING);
       this._syncHUD();
@@ -2285,8 +2305,31 @@
         if (this.holdTimer >= this.network.levelDef.holdDuration) {
           const bonus = Math.round(250 + this.stability * 5);
           this.score += bonus;
+          this.deliveries += this.network.targets.length * 2;
+          this.completedLevels.add(this.levelIndex);
+
+          const acc = this.rhythmAttempts > 0
+            ? Math.round((this.rhythmHits / this.rhythmAttempts) * 100)
+            : 100;
+          const grade =
+            this.collisions === 0 && acc >= 75
+              ? 'S · Harmonic Master'
+              : this.collisions <= 1 && acc >= 50
+                ? 'A · Steady Conductor'
+                : this.collisions <= 3
+                  ? 'B · Balanced'
+                  : 'C · Needs Calibration';
+
+          this.ui.levelCompleteTitle.textContent = `Level ${this.levelIndex + 1} Complete`;
           this.ui.levelCompleteSummary.textContent =
-            `${this.network.levelDef.name} stabilized! +${bonus} points (Total: ${this.score}).`;
+            `${this.network.levelDef.name} stabilized! +${bonus} equilibrium bonus.`;
+          this.ui.statScore.textContent = `${this.score}`;
+          this.ui.statDeliveries.textContent = `${this.deliveries}`;
+          this.ui.statCollisions.textContent = `${this.collisions}`;
+          this.ui.statAccuracy.textContent = `${acc}%`;
+          this.ui.statGrade.textContent = grade;
+          this.ui.btnNextLevel.textContent = `Continue to Level ${this.levelIndex + 2}`;
+
           this._setState(GAME_STATE.LEVEL_COMPLETE);
         }
       } else {

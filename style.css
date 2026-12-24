@@ -418,6 +418,54 @@ body {
   margin: 0 auto;
 }
 
+/* Level Complete Stats Grid */
+.complete-panel {
+  width: min(460px, 100%);
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 22px;
+}
+
+.stat-box {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(94, 234, 212, 0.18);
+}
+
+.stat-box.wide {
+  grid-column: span 2;
+}
+
+.stat-label {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+}
+
+.stat-value {
+  font-size: 1.12rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+.stat-value.danger {
+  color: var(--danger);
+}
+
+.stat-value.gold {
+  color: #fde68a;
+}
+
 .button-row {
   display: flex;
   flex-wrap: wrap;

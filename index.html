@@ -117,12 +117,35 @@
 
       <!-- Level Complete Overlay -->
       <section id="overlay-level-complete" class="overlay hidden">
-        <div class="panel compact">
+        <div class="panel compact complete-panel">
           <p class="eyebrow">EQUILIBRIUM ACHIEVED</p>
-          <h2 class="overlay-title">Network Balanced</h2>
+          <h2 id="level-complete-title" class="overlay-title">Level 1 Complete</h2>
           <p id="level-complete-summary" class="subtitle">All nodes stabilized.</p>
+          <div class="stats-grid" aria-label="Level performance statistics">
+            <div class="stat-box">
+              <span class="stat-label">SCORE</span>
+              <span id="stat-score" class="stat-value">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">DELIVERIES</span>
+              <span id="stat-deliveries" class="stat-value">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">COLLISIONS</span>
+              <span id="stat-collisions" class="stat-value danger">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">RHYTHM ACC</span>
+              <span id="stat-accuracy" class="stat-value">100%</span>
+            </div>
+            <div class="stat-box wide">
+              <span class="stat-label">CONTROL PERFORMANCE</span>
+              <span id="stat-grade" class="stat-value gold">A · Steady</span>
+            </div>
+          </div>
           <div class="button-row">
-            <button id="btn-next-level" class="primary-btn" type="button">Next Network</button>
+            <button id="btn-next-level" class="primary-btn" type="button">Continue to Level 2</button>
+            <button id="btn-replay-level" class="secondary-btn" type="button">Replay Level</button>
             <button id="btn-menu-complete" class="secondary-btn" type="button">Main Menu</button>
           </div>
         </div>
