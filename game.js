@@ -919,6 +919,23 @@
       return this.enabled;
     }
 
+    playBeatPulse(isAccent = false) {
+      this.playChime(isAccent ? 146.83 : 110, 0.09, isAccent ? 0.055 : 0.032);
+    }
+
+    playBarrierShift(phaseKey) {
+      const freq = phaseKey === 'red' ? 293.66 : phaseKey === 'amber' ? 369.99 : 440;
+      this.playChime(freq, 0.16, 0.045);
+    }
+
+    playCollision() {
+      this.playChime(130.81, 0.24, 0.09);
+    }
+
+    playDelivery() {
+      this.playChime(659.25, 0.18, 0.065);
+    }
+
     playChime(freq = 523.25, duration = 0.14, gainPeak = 0.06) {
       const ctx = this._ensureContext();
       if (!ctx) return;
@@ -2183,11 +2200,12 @@
         this.ui.instructions.classList.add('hidden');
         this.ui.menu.classList.remove('hidden');
       });
-      this.ui.soundBtn.addEventListener('click', () => {
-        const on = this.sound.toggle();
-        this.ui.soundState.textContent = on ? 'On' : 'Off';
-        this.ui.soundBtn.setAttribute('aria-pressed', String(on));
-      });
+      this.ui.soundBtn.addEventListener('click', () => this._toggleSound());
+      const hudSoundBtn = document.getElementById('btn-hud-sound');
+      if (hudSoundBtn) {
+        this.ui.hudSoundBtn = hudSoundBtn;
+        hudSoundBtn.addEventListener('click', () => this._toggleSound());
+      }
       document.getElementById('btn-pause').addEventListener('click', () => this.togglePause());
       document.getElementById('btn-resume').addEventListener('click', () => this.togglePause());
       document.getElementById('btn-restart-pause').addEventListener('click', () => this._startLevel(this.levelIndex));
@@ -2202,6 +2220,15 @@
       document.getElementById('btn-menu-complete').addEventListener('click', () => this._setState(GAME_STATE.MENU));
       document.getElementById('btn-retry').addEventListener('click', () => this._startLevel(this.levelIndex));
       document.getElementById('btn-menu-over').addEventListener('click', () => this._setState(GAME_STATE.MENU));
+    }
+
+    _toggleSound() {
+      const on = this.sound.toggle();
+      this.ui.soundState.textContent = on ? 'On' : 'Off';
+      this.ui.soundBtn.setAttribute('aria-pressed', String(on));
+      if (this.ui.hudSoundBtn) {
+        this.ui.hudSoundBtn.textContent = on ? 'Sound: On' : 'Sound: Off';
+      }
     }
 
     _handleResize() {
@@ -2549,7 +2576,17 @@
       if (this.state === GAME_STATE.PAUSED) return;
 
       this.totalTime += dt;
+      const prevBeat = this.rhythm.beatIndex;
+      const prevPhase = this.rhythm.phaseIndex;
       this.rhythm.update(dt);
+      if (this.state === GAME_STATE.PLAYING) {
+        if (this.rhythm.beatIndex !== prevBeat) {
+          this.sound.playBeatPulse(this.rhythm.phaseBeat === 0);
+        }
+        if (this.rhythm.phaseIndex !== prevPhase) {
+          this.sound.playBarrierShift(this.rhythm.getCurrentPhase().key);
+        }
+      }
       this.renderer.updateEnvironment(dt, this.network);
       this.network.update(dt);
 
