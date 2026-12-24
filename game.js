@@ -536,18 +536,31 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 3.6 Rhythm Cycle (Beat Indicators, Timing Window & Sync Rewards)
+  // 3.6 Rhythm Cycle & Color-Coded Barrier Phases
   // ---------------------------------------------------------------------------
+  const BARRIER_PHASES = Object.freeze([
+    { key: 'red', label: 'RED BARRIER', color: '#fb7185', desc: 'Surge Gate' },
+    { key: 'amber', label: 'AMBER BARRIER', color: '#fbbf24', desc: 'Shift Prism' },
+    { key: 'cyan', label: 'CYAN BARRIER', color: '#22d3ee', desc: 'Harmony Veil' },
+  ]);
+
   class RhythmCycle {
-    constructor(bpm = 96) {
+    constructor(bpm = 96, beatsPerPhase = 4) {
       this.bpm = bpm;
+      this.beatsPerPhase = beatsPerPhase;
       this.beatDuration = 60 / bpm;
       this.elapsed = 0;
       this.beatIndex = 0;
       this.beatPhase = 0;
       this.beatPulse = 0;
+      this.phaseIndex = 0;
+      this.phaseBeat = 0;
       this.feedback = null; // { label, color, age, duration }
       this.combo = 0;
+    }
+
+    getCurrentPhase() {
+      return BARRIER_PHASES[this.phaseIndex % BARRIER_PHASES.length];
     }
 
     update(dt) {
@@ -557,6 +570,8 @@
       if (nextIndex > this.beatIndex) {
         this.beatIndex = nextIndex;
         this.beatPulse = 1.0;
+        this.phaseBeat = this.beatIndex % this.beatsPerPhase;
+        this.phaseIndex = Math.floor(this.beatIndex / this.beatsPerPhase) % BARRIER_PHASES.length;
       }
       this.beatPhase = totalBeats - nextIndex;
       this.beatPulse = Math.max(0, this.beatPulse - dt * 3.4);
@@ -849,6 +864,7 @@
       } else {
         this._drawConveyorBridges(ctx, network, time);
         this._drawCrossLinks(ctx, network, time);
+        if (rhythm) this._drawBarrierPhase(ctx, rhythm, time);
         this._drawFilaments(ctx, network);
         this._drawSource(ctx, network, time, rhythm);
         this._drawTargetsAndDials(ctx, network);
@@ -1375,6 +1391,76 @@
       }
     }
 
+    _drawBarrierPhase(ctx, rhythm, time) {
+      const phase = rhythm.getCurrentPhase();
+      const pulse = rhythm.beatPulse;
+      const x = CONFIG.LOGICAL_WIDTH * 0.5 + 150;
+      const topY = 128;
+      const botY = 588;
+
+      ctx.save();
+      // Ambient tinted barrier column glow
+      const glow = ctx.createLinearGradient(x - 44, 0, x + 44, 0);
+      glow.addColorStop(0, 'rgba(0,0,0,0)');
+      glow.addColorStop(0.5, phase.color);
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = 0.08 + pulse * 0.1;
+      ctx.fillStyle = glow;
+      ctx.fillRect(x - 44, topY, 88, botY - topY);
+
+      ctx.strokeStyle = phase.color;
+      ctx.globalAlpha = 0.5 + pulse * 0.35;
+
+      if (phase.key === 'red') {
+        // Surge Gate: twin vertical pulsing plasma bars with horizontal ticks
+        ctx.lineWidth = 3.5;
+        for (const ox of [-10, 10]) {
+          ctx.beginPath();
+          ctx.moveTo(x + ox, topY);
+          ctx.lineTo(x + ox, botY);
+          ctx.stroke();
+        }
+        ctx.lineWidth = 2;
+        for (let y = topY + 20; y < botY; y += 36) {
+          const shift = Math.sin(time * 6 + y * 0.08) * 4;
+          ctx.beginPath();
+          ctx.moveTo(x - 10, y + shift);
+          ctx.lineTo(x + 10, y - shift);
+          ctx.stroke();
+        }
+      } else if (phase.key === 'amber') {
+        // Shift Prism: rotating amber diamonds stacked vertically
+        ctx.lineWidth = 2.4;
+        for (let y = topY + 28; y < botY; y += 48) {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(time * 1.4 + y * 0.02);
+          const r = 13 + pulse * 3;
+          ctx.beginPath();
+          ctx.moveTo(0, -r);
+          ctx.lineTo(r, 0);
+          ctx.lineTo(0, r);
+          ctx.lineTo(-r, 0);
+          ctx.closePath();
+          ctx.stroke();
+          ctx.restore();
+        }
+      } else {
+        // Harmony Veil: smooth undulating cyan energy waves
+        ctx.lineWidth = 2.6;
+        for (const ox of [-8, 0, 8]) {
+          ctx.beginPath();
+          for (let y = topY; y <= botY; y += 14) {
+            const wx = x + ox + Math.sin(y * 0.03 - time * 4 + ox) * 8;
+            if (y === topY) ctx.moveTo(wx, y);
+            else ctx.lineTo(wx, y);
+          }
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
     _drawRhythmBar(ctx, rhythm) {
       const cx = CONFIG.LOGICAL_WIDTH * 0.5;
       const y = 34;
@@ -1421,10 +1507,43 @@
       ctx.closePath();
       ctx.fill();
 
+      // Current Barrier Phase badge directly beneath the rhythm track
+      const phase = rhythm.getCurrentPhase();
+      const py = y + 26;
+      ctx.fillStyle = 'rgba(7, 15, 19, 0.78)';
+      ctx.strokeStyle = phase.color;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(cx - 88, py - 10, 176, 20, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing color indicator dot
+      ctx.fillStyle = phase.color;
+      ctx.beginPath();
+      ctx.arc(cx - 72, py, 4.2 + pulse * 1.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Phase label
+      ctx.fillStyle = phase.color;
+      ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(phase.label, cx - 60, py + 0.5);
+
+      // 4-beat phase progress pips
+      for (let i = 0; i < rhythm.beatsPerPhase; i++) {
+        const px = cx + 44 + i * 11;
+        ctx.fillStyle = i <= rhythm.phaseBeat ? phase.color : 'rgba(255,255,255,0.18)';
+        ctx.beginPath();
+        ctx.arc(px, py, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       // Floating sync feedback label
       if (rhythm.feedback) {
         const progress = rhythm.feedback.age / rhythm.feedback.duration;
-        const fy = y + 32 - progress * 14;
+        const fy = y + 54 - progress * 14;
         ctx.globalAlpha = Math.max(0, 1 - progress);
         ctx.fillStyle = rhythm.feedback.color;
         ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
