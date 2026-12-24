@@ -627,6 +627,121 @@
   }
 
   // ---------------------------------------------------------------------------
+  // 3.7 Moving Dormant Spore Dead-Ends (Level 2+ Obstacles)
+  // ---------------------------------------------------------------------------
+  class DormantSporeObstacle {
+    constructor({ ax, ay, bx, by, radius = 19, idleTime = 2.6, warnTime = 0.9, moveTime = 1.4, phase = 0 }) {
+      this.ax = ax;
+      this.ay = ay;
+      this.bx = bx;
+      this.by = by;
+      this.x = ax;
+      this.y = ay;
+      this.radius = radius;
+      this.idleTime = idleTime;
+      this.warnTime = warnTime;
+      this.moveTime = moveTime;
+      this.state = 'idle'; // 'idle' | 'warning' | 'moving'
+      this.stateTimer = phase;
+      this.atB = false;
+      this.pulse = 0;
+    }
+
+    update(dt) {
+      this.pulse += dt * 4.5;
+      this.stateTimer += dt;
+
+      if (this.state === 'idle') {
+        this.x = this.atB ? this.bx : this.ax;
+        this.y = this.atB ? this.by : this.ay;
+        if (this.stateTimer >= this.idleTime) {
+          this.state = 'warning';
+          this.stateTimer = 0;
+        }
+      } else if (this.state === 'warning') {
+        if (this.stateTimer >= this.warnTime) {
+          this.state = 'moving';
+          this.stateTimer = 0;
+        }
+      } else if (this.state === 'moving') {
+        const t = clamp(this.stateTimer / this.moveTime, 0, 1);
+        const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        const fromX = this.atB ? this.bx : this.ax;
+        const fromY = this.atB ? this.by : this.ay;
+        const toX = this.atB ? this.ax : this.bx;
+        const toY = this.atB ? this.ay : this.by;
+        this.x = lerp(fromX, toX, eased);
+        this.y = lerp(fromY, toY, eased);
+        if (t >= 1) {
+          this.atB = !this.atB;
+          this.state = 'idle';
+          this.stateTimer = 0;
+        }
+      }
+    }
+
+    draw(ctx) {
+      const { x, y, radius, state } = this;
+      const warnGlow = state === 'warning' ? 0.5 + 0.5 * Math.sin(this.pulse * 4) : 0;
+
+      ctx.save();
+      // Path rail showing where the dormant spore travels
+      ctx.strokeStyle = state === 'warning' ? 'rgba(251, 113, 133, 0.5)' : 'rgba(196, 181, 253, 0.22)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 6]);
+      ctx.beginPath();
+      ctx.moveTo(this.ax, this.ay);
+      ctx.lineTo(this.bx, this.by);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Warning ring before moving
+      if (state === 'warning') {
+        ctx.strokeStyle = `rgba(253, 230, 138, ${0.45 + warnGlow * 0.5})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(x, y, radius + 8 + warnGlow * 5, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#fde68a';
+        ctx.font = '800 9px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('SHIFTING!', x, y - radius - 14);
+      }
+
+      // Outer dormant aura
+      const aura = ctx.createRadialGradient(x, y, 4, x, y, radius * 1.9);
+      aura.addColorStop(0, 'rgba(192, 132, 252, 0.38)');
+      aura.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(x, y, radius * 1.9, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Core dark spore shell
+      ctx.fillStyle = '#1d1226';
+      ctx.strokeStyle = state === 'warning' ? '#fde68a' : '#c084fc';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner X dead-end emblem
+      ctx.strokeStyle = '#fb7185';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(x - 6, y - 6);
+      ctx.lineTo(x + 6, y + 6);
+      ctx.moveTo(x + 6, y - 6);
+      ctx.lineTo(x - 6, y + 6);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // 4. Input Manager (Pointer, Drag, Wheel, Keyboard)
   // ---------------------------------------------------------------------------
   class InputManager {
@@ -811,6 +926,7 @@
         { x: 992, y: 712, stemH: 62, capR: 26, hue: '#fde68a', phase: 3.4 },
       ];
       this.conveyors = [];
+      this.sporeObstacles = [];
       this.configureConveyorsForLevel(0);
       this.collisionEffects = [];
       this.resize();
@@ -818,11 +934,12 @@
 
     configureConveyorsForLevel(levelIndex) {
       if (levelIndex === 0) {
-        // Level 1: calm tutorial room with only 2 slow-moving conveyor belts
+        // Level 1: calm tutorial room with only 2 slow-moving conveyor belts and no dead-ends
         this.conveyors = [
           new ConveyorBelt({ x: 185, y: 632, width: 320, dir: 1, speed: 30, podCount: 3, accent: '#3ef0c8' }),
           new ConveyorBelt({ x: 775, y: 632, width: 320, dir: -1, speed: 30, podCount: 3, accent: '#c4b5fd' }),
         ];
+        this.sporeObstacles = [];
       } else {
         this.conveyors = [
           new ConveyorBelt({ x: 140, y: 72, width: 280, dir: 1, speed: 46, podCount: 4, accent: '#3ef0c8' }),
@@ -830,6 +947,11 @@
           new ConveyorBelt({ x: 175, y: 628, width: 290, dir: 1, speed: 52, podCount: 5, accent: '#3ef0c8' }),
           new ConveyorBelt({ x: 505, y: 668, width: 270, dir: 1, speed: 28, podCount: 3, accent: '#fde68a' }),
           new ConveyorBelt({ x: 815, y: 628, width: 290, dir: -1, speed: 60, podCount: 5, accent: '#a78bfa' }),
+        ];
+        // Moving dormant spore dead-ends introduced in Level 2+
+        this.sporeObstacles = [
+          new DormantSporeObstacle({ ax: 245, ay: 622, bx: 405, by: 622, radius: 17, phase: 0.2 }),
+          new DormantSporeObstacle({ ax: 890, ay: 622, bx: 1030, by: 622, radius: 17, phase: 1.8 }),
         ];
       }
     }
@@ -859,6 +981,9 @@
       }
       for (const belt of this.conveyors) {
         belt.update(dt);
+      }
+      for (const obs of this.sporeObstacles) {
+        obs.update(dt);
       }
       for (let i = this.collisionEffects.length - 1; i >= 0; i--) {
         const fx = this.collisionEffects[i];
@@ -1156,6 +1281,10 @@
       // Animated subterranean conveyor belts carrying fungal energy pods
       for (const belt of this.conveyors) {
         belt.draw(ctx);
+      }
+      // Level 2+ moving dormant spore dead-ends
+      for (const obs of this.sporeObstacles) {
+        obs.draw(ctx);
       }
 
       // Ambient glowing mushroom clusters along the soil edge (only during gameplay; menu draws larger hero ones)
@@ -2419,6 +2548,32 @@
             return;
           }
           break;
+        }
+      }
+
+      // Check Level 2+ moving dormant spore dead-end collisions
+      for (const obs of this.renderer.sporeObstacles) {
+        for (const belt of this.renderer.conveyors) {
+          if (belt.jammed) continue;
+          for (const pod of belt.getActivePods()) {
+            if (!pod.intersectsCircle(obs.x, obs.y, obs.radius)) continue;
+            if (pod.lastSporeHitTime && this.totalTime - pod.lastSporeHitTime < 2.2) continue;
+
+            pod.lastSporeHitTime = this.totalTime;
+            belt.jam(1.5);
+            this.renderer.spawnCollisionEffect(pod.x, pod.y, '#c084fc');
+            this.collisions += 1;
+            this.stability = Math.max(0, this.stability - 10);
+            this.rhythm.combo = 0;
+            this.sound.playChime(164.81, 0.24, 0.08);
+
+            if (this.stability <= 0) {
+              this.ui.gameOverSummary.textContent = `Final Score: ${this.score} · Reached Level ${this.levelIndex + 1}`;
+              this._setState(GAME_STATE.GAME_OVER);
+              return;
+            }
+            break;
+          }
         }
       }
     }
