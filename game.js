@@ -579,12 +579,30 @@
       this.beatPulse = 0;
       this.phaseIndex = 0;
       this.phaseBeat = 0;
+      this.phaseTransition = 0;
       this.feedback = null; // { label, color, age, duration }
       this.combo = 0;
     }
 
+    setPace(bpm, beatsPerPhase) {
+      this.bpm = bpm;
+      this.beatsPerPhase = beatsPerPhase;
+      this.beatDuration = 60 / bpm;
+      this.phaseBeat = this.beatIndex % this.beatsPerPhase;
+      this.phaseIndex = Math.floor(this.beatIndex / this.beatsPerPhase) % BARRIER_PHASES.length;
+    }
+
     getCurrentPhase() {
       return BARRIER_PHASES[this.phaseIndex % BARRIER_PHASES.length];
+    }
+
+    getNextPhase() {
+      return BARRIER_PHASES[(this.phaseIndex + 1) % BARRIER_PHASES.length];
+    }
+
+    getPhaseTimeRemaining() {
+      const beatsLeft = Math.max(0, this.beatsPerPhase - this.phaseBeat - this.beatPhase);
+      return beatsLeft * this.beatDuration;
     }
 
     update(dt) {
@@ -592,13 +610,18 @@
       const totalBeats = this.elapsed / this.beatDuration;
       const nextIndex = Math.floor(totalBeats);
       if (nextIndex > this.beatIndex) {
+        const prevPhase = this.phaseIndex;
         this.beatIndex = nextIndex;
         this.beatPulse = 1.0;
         this.phaseBeat = this.beatIndex % this.beatsPerPhase;
         this.phaseIndex = Math.floor(this.beatIndex / this.beatsPerPhase) % BARRIER_PHASES.length;
+        if (this.phaseIndex !== prevPhase) {
+          this.phaseTransition = 1.0;
+        }
       }
       this.beatPhase = totalBeats - nextIndex;
       this.beatPulse = Math.max(0, this.beatPulse - dt * 3.4);
+      this.phaseTransition = Math.max(0, this.phaseTransition - dt * 2.2);
 
       if (this.feedback) {
         this.feedback.age += dt;
@@ -1712,23 +1735,54 @@
 
     _drawBarrierPhase(ctx, rhythm, time) {
       const phase = rhythm.getCurrentPhase();
+      const nextPhase = rhythm.getNextPhase();
       const pulse = rhythm.beatPulse;
+      const trans = rhythm.phaseTransition || 0;
+      const timeLeft = rhythm.getPhaseTimeRemaining();
       const x = CONFIG.LOGICAL_WIDTH * 0.5 + 150;
       const topY = 128;
       const botY = 588;
 
       ctx.save();
+      // Phase-transition shockwave column flash
+      if (trans > 0) {
+        const flashW = 48 + (1 - trans) * 90;
+        const flash = ctx.createLinearGradient(x - flashW, 0, x + flashW, 0);
+        flash.addColorStop(0, 'rgba(0,0,0,0)');
+        flash.addColorStop(0.5, phase.color);
+        flash.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = trans * 0.34;
+        ctx.fillStyle = flash;
+        ctx.fillRect(x - flashW, topY - 12, flashW * 2, botY - topY + 24);
+      }
+
       // Ambient tinted barrier column glow
       const glow = ctx.createLinearGradient(x - 44, 0, x + 44, 0);
       glow.addColorStop(0, 'rgba(0,0,0,0)');
       glow.addColorStop(0.5, phase.color);
       glow.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.globalAlpha = 0.08 + pulse * 0.1;
+      ctx.globalAlpha = 0.08 + pulse * 0.1 + trans * 0.14;
       ctx.fillStyle = glow;
       ctx.fillRect(x - 44, topY, 88, botY - topY);
 
+      // Active barrier countdown badge above the column
+      ctx.globalAlpha = 0.95;
+      ctx.fillStyle = 'rgba(7, 15, 19, 0.86)';
+      ctx.strokeStyle = timeLeft < 0.7 ? nextPhase.color : phase.color;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(x - 52, topY - 26, 104, 20, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = phase.color;
+      ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${phase.key.toUpperCase()} · ${timeLeft.toFixed(1)}s`, x, topY - 15.5);
+
       ctx.strokeStyle = phase.color;
-      ctx.globalAlpha = 0.5 + pulse * 0.35;
+      ctx.globalAlpha = 0.5 + pulse * 0.35 + trans * 0.15;
 
       if (phase.key === 'red') {
         // Surge Gate: twin vertical pulsing plasma bars with horizontal ticks
@@ -1828,36 +1882,49 @@
 
       // Current Barrier Phase badge directly beneath the rhythm track
       const phase = rhythm.getCurrentPhase();
+      const nextPhase = rhythm.getNextPhase();
+      const timeLeft = rhythm.getPhaseTimeRemaining();
       const py = y + 26;
-      ctx.fillStyle = 'rgba(7, 15, 19, 0.78)';
-      ctx.strokeStyle = phase.color;
-      ctx.lineWidth = 1.4;
+      const badgeW = 220;
+      ctx.fillStyle = 'rgba(7, 15, 19, 0.82)';
+      ctx.strokeStyle = rhythm.phaseTransition > 0.25 ? '#ffffff' : phase.color;
+      ctx.lineWidth = rhythm.phaseTransition > 0.25 ? 2.2 : 1.4;
       ctx.beginPath();
-      ctx.roundRect(cx - 88, py - 10, 176, 20, 10);
+      ctx.roundRect(cx - badgeW * 0.5, py - 11, badgeW, 22, 11);
       ctx.fill();
       ctx.stroke();
 
       // Glowing color indicator dot
       ctx.fillStyle = phase.color;
       ctx.beginPath();
-      ctx.arc(cx - 72, py, 4.2 + pulse * 1.2, 0, Math.PI * 2);
+      ctx.arc(cx - badgeW * 0.5 + 14, py, 4.4 + pulse * 1.3, 0, Math.PI * 2);
       ctx.fill();
 
-      // Phase label
+      // Phase label + countdown timer
       ctx.fillStyle = phase.color;
       ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(phase.label, cx - 60, py + 0.5);
+      ctx.fillText(`${phase.label}  ${timeLeft.toFixed(1)}s`, cx - badgeW * 0.5 + 25, py + 0.5);
 
-      // 4-beat phase progress pips
-      for (let i = 0; i < rhythm.beatsPerPhase; i++) {
-        const px = cx + 44 + i * 11;
+      // Phase beat progress pips
+      const pipCount = rhythm.beatsPerPhase;
+      const pipsRight = cx + badgeW * 0.5 - 26;
+      for (let i = 0; i < pipCount; i++) {
+        const px = pipsRight - (pipCount - 1 - i) * 11;
         ctx.fillStyle = i <= rhythm.phaseBeat ? phase.color : 'rgba(255,255,255,0.18)';
         ctx.beginPath();
         ctx.arc(px, py, 3, 0, Math.PI * 2);
         ctx.fill();
       }
+
+      // Mini next-phase preview dot
+      ctx.fillStyle = nextPhase.color;
+      ctx.globalAlpha = timeLeft < 0.7 ? 1 : 0.55;
+      ctx.beginPath();
+      ctx.arc(cx + badgeW * 0.5 - 12, py, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
 
       // Floating sync feedback label
       if (rhythm.feedback) {
@@ -2252,6 +2319,14 @@
     _startLevel(index) {
       this.network.loadLevel(index);
       this.renderer.configureConveyorsForLevel(index);
+      // Faster, more dynamic barrier cycling in Level 2+
+      if (index === 0) {
+        this.rhythm.setPace(96, 4);
+      } else if (index === 1) {
+        this.rhythm.setPace(112, 2);
+      } else {
+        this.rhythm.setPace(124, 2);
+      }
       this.tutorialCompleted = false;
       this.tutorial = index === 0
         ? {
