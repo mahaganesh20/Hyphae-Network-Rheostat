@@ -573,6 +573,10 @@
       this.bpm = bpm;
       this.beatsPerPhase = beatsPerPhase;
       this.beatDuration = 60 / bpm;
+      this.intervalPattern = [1.0];
+      this.patternIndex = 0;
+      this.beatElapsed = 0;
+      this.currentInterval = this.beatDuration;
       this.elapsed = 0;
       this.beatIndex = 0;
       this.beatPhase = 0;
@@ -584,10 +588,14 @@
       this.combo = 0;
     }
 
-    setPace(bpm, beatsPerPhase) {
+    setPace(bpm, beatsPerPhase, intervalPattern = [1.0]) {
       this.bpm = bpm;
       this.beatsPerPhase = beatsPerPhase;
       this.beatDuration = 60 / bpm;
+      this.intervalPattern = intervalPattern.length ? intervalPattern : [1.0];
+      this.patternIndex = 0;
+      this.beatElapsed = 0;
+      this.currentInterval = this.beatDuration * this.intervalPattern[0];
       this.phaseBeat = this.beatIndex % this.beatsPerPhase;
       this.phaseIndex = Math.floor(this.beatIndex / this.beatsPerPhase) % BARRIER_PHASES.length;
     }
@@ -602,24 +610,28 @@
 
     getPhaseTimeRemaining() {
       const beatsLeft = Math.max(0, this.beatsPerPhase - this.phaseBeat - this.beatPhase);
-      return beatsLeft * this.beatDuration;
+      return beatsLeft * this.currentInterval;
     }
 
     update(dt) {
       this.elapsed += dt;
-      const totalBeats = this.elapsed / this.beatDuration;
-      const nextIndex = Math.floor(totalBeats);
-      if (nextIndex > this.beatIndex) {
+      this.beatElapsed += dt;
+
+      if (this.beatElapsed >= this.currentInterval) {
+        this.beatElapsed -= this.currentInterval;
         const prevPhase = this.phaseIndex;
-        this.beatIndex = nextIndex;
+        this.beatIndex += 1;
         this.beatPulse = 1.0;
+        this.patternIndex = (this.patternIndex + 1) % this.intervalPattern.length;
+        this.currentInterval = this.beatDuration * this.intervalPattern[this.patternIndex];
         this.phaseBeat = this.beatIndex % this.beatsPerPhase;
         this.phaseIndex = Math.floor(this.beatIndex / this.beatsPerPhase) % BARRIER_PHASES.length;
         if (this.phaseIndex !== prevPhase) {
           this.phaseTransition = 1.0;
         }
       }
-      this.beatPhase = totalBeats - nextIndex;
+
+      this.beatPhase = clamp(this.beatElapsed / Math.max(0.05, this.currentInterval), 0, 1);
       this.beatPulse = Math.max(0, this.beatPulse - dt * 3.4);
       this.phaseTransition = Math.max(0, this.phaseTransition - dt * 2.2);
 
@@ -632,19 +644,21 @@
     }
 
     evaluateTiming() {
-      // Distance to nearest beat peak (0 or 1)
+      // Distance to nearest beat peak (0 = just after, 1 = just before)
       const dist = Math.min(this.beatPhase, 1 - this.beatPhase);
-      if (dist <= 0.14) {
+      if (dist <= 0.15) {
         this.combo += 1;
-        this.feedback = { label: `PERFECT!`, color: '#fde68a', age: 0, duration: 0.7 };
+        this.feedback = { label: `PERFECT!`, color: '#fde68a', age: 0, duration: 0.72 };
         return { grade: 'PERFECT', multiplier: 1.5, bonus: 40 + Math.min(this.combo, 8) * 5 };
       }
-      if (dist <= 0.28) {
+      if (dist <= 0.30) {
         this.combo += 1;
-        this.feedback = { label: `GOOD`, color: '#3ef0c8', age: 0, duration: 0.6 };
+        this.feedback = { label: `GOOD`, color: '#3ef0c8', age: 0, duration: 0.62 };
         return { grade: 'GOOD', multiplier: 1.2, bonus: 15 };
       }
       this.combo = 0;
+      const hint = this.beatPhase < 0.5 ? 'LATE' : 'EARLY';
+      this.feedback = { label: hint, color: '#fb7185', age: 0, duration: 0.55 };
       return { grade: 'OFF', multiplier: 1.0, bonus: 0 };
     }
   }
@@ -2319,13 +2333,13 @@
     _startLevel(index) {
       this.network.loadLevel(index);
       this.renderer.configureConveyorsForLevel(index);
-      // Faster, more dynamic barrier cycling in Level 2+
+      // Faster, more dynamic barrier cycling and changing beat intervals in Level 2+
       if (index === 0) {
-        this.rhythm.setPace(96, 4);
+        this.rhythm.setPace(96, 4, [1.0]);
       } else if (index === 1) {
-        this.rhythm.setPace(112, 2);
+        this.rhythm.setPace(112, 2, [1.0, 0.78, 1.0, 0.78]);
       } else {
-        this.rhythm.setPace(124, 2);
+        this.rhythm.setPace(124, 2, [0.9, 0.72, 0.9, 0.68]);
       }
       this.tutorialCompleted = false;
       this.tutorial = index === 0
@@ -2346,6 +2360,7 @@
           ]
         : [
             { id: 'tune', label: 'Balance Nodes', current: 0, target: this.network.targets.length, display: `0/${this.network.targets.length}`, reward: 150, done: false, flashTimer: 0 },
+            { id: 'sync', label: 'Rhythm Sync', current: 0, target: index === 1 ? 4 : 5, display: `0/${index === 1 ? 4 : 5}`, reward: 220, done: false, flashTimer: 0 },
             { id: 'transport', label: 'Safe Transport', current: 0, target: holdTarget, display: '0.0s', reward: 250, done: false, flashTimer: 0 },
           ];
       this.renderer._objectives = this.objectives;
